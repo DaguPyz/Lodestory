@@ -7,7 +7,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { useContextMenus } from "./ContextMenuProvider";
-import type { ContextMenuRegionProps } from "@lodestory/sdk/context-menu";
+import type { ContextMenuRegionProps, ResumeTouchMenu } from "@lodestory/sdk/context-menu";
 import { findMenuAction, resolveMenu, type ResolvedEntry } from "./menuModel";
 import type { MenuCloseReason } from "./menuCoordinator";
 import "./context-menu.css";
@@ -15,11 +15,16 @@ import "./context-menu.css";
 export type { ContextMenuRegionProps } from "@lodestory/sdk/context-menu";
 
 type Session<T> = { context: T; focus: HTMLElement; density: string };
+type TouchAnchor = { getBoundingClientRect(): DOMRect };
 const editableSelector = "input, textarea, [contenteditable]:not([contenteditable='false'])";
 const focusableSelector = "button:not(:disabled), a[href], input, textarea, select, [tabindex]";
 
 function elementOf(target: EventTarget | null): Element | null {
   return target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+}
+
+function isTouchContextMenu(event: Event) {
+  return event.type === "contextmenu" && "pointerType" in event && event.pointerType === "touch";
 }
 
 function Chevron() {
@@ -39,10 +44,13 @@ export function ContextMenuRegion<T = undefined>(props: ContextMenuRegionProps<T
   const latest = useRef(props);
   latest.current = props;
   const session = useRef<Session<T> | null>(null);
+  const touchStart = useRef<globalThis.TouchEvent | null>(null);
+  const touchFrame = useRef(0);
   const restore = useRef(true);
   const pending = useRef(new Set<string>());
   const alive = useRef(true);
   const [open, setOpen] = useState(false);
+  const [touchAnchor, setTouchAnchor] = useState<TouchAnchor>();
   const [immediateClose, setImmediateClose] = useState(false);
   const [snapshot, setSnapshot] = useState<Session<T> | null>(null);
   const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(new Set());
@@ -58,11 +66,18 @@ export function ContextMenuRegion<T = undefined>(props: ContextMenuRegionProps<T
 
   useEffect(() => {
     alive.current = true;
-    return () => { alive.current = false; coordinator.release(id); };
+    return () => {
+      alive.current = false;
+      cancelAnimationFrame(touchFrame.current);
+      if (touchStart.current) coordinator.cancelTouch(touchStart.current);
+      coordinator.release(id);
+    };
   }, [coordinator, id]);
 
   useEffect(() => {
     if (disabled || mode === "native") {
+      cancelAnimationFrame(touchFrame.current);
+      if (touchStart.current) coordinator.cancelTouch(touchStart.current);
       restore.current = false;
       setImmediateClose(true);
       setOpen(false);
@@ -85,6 +100,9 @@ export function ContextMenuRegion<T = undefined>(props: ContextMenuRegionProps<T
       }
     }
     function onContext(event: globalThis.MouseEvent) {
+      // A browser long press can arrive after a different menu took focus.
+      // The trigger can switch menus after validating its current touch.
+      if (isTouchContextMenu(event)) return;
       const target = elementOf(event.target);
       if (!target?.closest(`[data-context-menu-session='${id}']`) && !trigger.current?.contains(target)) close("switch");
     }
@@ -107,7 +125,7 @@ export function ContextMenuRegion<T = undefined>(props: ContextMenuRegionProps<T
 
   function prepare(target: Element | null) {
     const region = trigger.current;
-    if (!region || disabled || mode === "native" || region.closest("[hidden], [inert]")) return false;
+    if (!region || latest.current.disabled || latest.current.mode === "native" || region.closest("[hidden], [inert]")) return false;
     const modal = document.querySelector<HTMLElement>("[role='dialog'][aria-modal='true']:not([hidden])");
     if (modal && !modal.contains(region)) return false;
     if (target?.closest("[data-context-menu-session]")) return false;
@@ -130,8 +148,46 @@ export function ContextMenuRegion<T = undefined>(props: ContextMenuRegionProps<T
     return true;
   }
 
+  function supersededTouch(event: Event) {
+    if (event.type !== "touchstart" && !isTouchContextMenu(event)) return false;
+    const start = touchStart.current;
+    // A native contextmenu can arrive after an initially disabled region becomes enabled.
+    return !start || !coordinator.isPendingTouch(start) || (event.type === "touchstart" && start !== event);
+  }
+
+  function openMenu(start?: globalThis.TouchEvent, anchor?: TouchAnchor) {
+    if (start) coordinator.consumeTouch(start);
+    coordinator.activate(id, close);
+    setTouchAnchor(anchor);
+    setImmediateClose(false);
+    setOpen(true);
+  }
+
+  function resumeTouchMenu(start: globalThis.TouchEvent, position?: {x: number; y: number}) {
+    if (touchStart.current !== start || !coordinator.isPendingTouch(start)) return;
+    const target = elementOf(start.target);
+    if (!target || !trigger.current?.contains(target) || !prepare(target)) return;
+    const contact = start.touches[0];
+    const {x, y} = position ?? {x: contact.clientX, y: contact.clientY};
+    openMenu(start, {getBoundingClientRect: () => new DOMRect(x, y, 10, 10)});
+  }
+
+  function queueTouchMenu(start: globalThis.TouchEvent) {
+    cancelAnimationFrame(touchFrame.current);
+    // A stalled renderer can run the long-press timer ahead of an earlier release.
+    // Let the browser deliver queued input before accepting the contact.
+    touchFrame.current = requestAnimationFrame(() => {
+      touchFrame.current = requestAnimationFrame(() => resumeTouchMenu(start));
+    });
+  }
+
   function handleContext(event: BaseUIEvent<MouseEvent<HTMLDivElement>>) {
     event.stopPropagation();
+    if (supersededTouch(event.nativeEvent)) {
+      event.preventBaseUIHandler();
+      if (mode !== "native") event.preventDefault();
+      return;
+    }
     if (!prepare(elementOf(event.target))) {
       event.preventBaseUIHandler();
       coordinator.closeAll("switch");
@@ -141,7 +197,11 @@ export function ContextMenuRegion<T = undefined>(props: ContextMenuRegionProps<T
 
   function handleTouch(event: BaseUIEvent<TouchEvent<HTMLDivElement>>) {
     event.stopPropagation();
-    if (!prepare(elementOf(event.target))) event.preventBaseUIHandler();
+    if (!prepare(elementOf(event.target))) {
+      event.preventBaseUIHandler();
+      return;
+    }
+    if (event.touches.length === 1) touchStart.current = event.nativeEvent;
   }
 
   function reportError(error: unknown) {
@@ -208,13 +268,31 @@ export function ContextMenuRegion<T = undefined>(props: ContextMenuRegionProps<T
   return <>
     <ContextMenu.Root open={open} onOpenChangeComplete={(next) => { if (!next) coordinator.release(id); }} onOpenChange={(next, details) => {
       if (next) {
-        if (!session.current || !resolveMenu(latest.current.items ?? [], session.current.context).length || disabled || mode === "native") { details.cancel(); return; }
-        coordinator.activate(id, close);
-        setImmediateClose(false);
+        const current = session.current;
+        if (!current || disabled || mode === "native" || supersededTouch(details.event)
+          || !resolveMenu(latest.current.items ?? [], current.context).length) {
+          details.cancel();
+          return;
+        }
+        const fromTouch = details.event.type === "touchstart" || isTouchContextMenu(details.event);
+        const start = fromTouch ? touchStart.current ?? undefined : undefined;
+        let deferred = false;
+        const resume: ResumeTouchMenu | undefined = start && ((position) => {
+          if (deferred) resumeTouchMenu(start, position);
+        });
+        if (latest.current.onBeforeOpen?.(current.context, details.event, resume) === false) {
+          deferred = true;
+          details.cancel();
+          return;
+        }
+        if (start) {
+          details.cancel();
+          queueTouchMenu(start);
+        } else openMenu();
       } else {
         if (details.reason !== "escape-key" && details.reason !== "item-press") restore.current = false;
+        setOpen(false);
       }
-      setOpen(next);
     }}>
       <ContextMenu.Trigger ref={trigger} render={children} data-context-menu-region={id}
         style={{ WebkitTouchCallout: "default" }}
@@ -232,7 +310,7 @@ export function ContextMenuRegion<T = undefined>(props: ContextMenuRegionProps<T
           anchor.dispatchEvent(new globalThis.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: rect.left + 4, clientY: rect.bottom }));
         }} />
       <ContextMenu.Portal className="context-menu-portal" data-context-menu-session={id} data-ui-density={snapshot?.density} data-immediate-close={immediateClose || undefined}>
-        <ContextMenu.Positioner className="context-menu-positioner" collisionPadding={8} sideOffset={4} alignOffset={0}>
+        <ContextMenu.Positioner className="context-menu-positioner" anchor={touchAnchor} collisionPadding={8} sideOffset={4} alignOffset={0}>
           <ContextMenu.Popup ref={popupRef} className="context-menu-popup" aria-label={label}
             onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); }}
             onKeyDownCapture={(event) => {

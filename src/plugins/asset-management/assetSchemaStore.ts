@@ -66,6 +66,9 @@ export type CreateAssetInput = Readonly<{
 
 export type CreateAssetFieldInput = Omit<AssetFieldDefinition, "order" | "status">;
 
+/** A null anchor inserts after the last active template. */
+type TemplateMove = -1 | 1 | Readonly<{beforeId: string | null}>;
+
 export type AssetSchemaSnapshot = Readonly<{
   types: readonly AssetTypeTemplate[];
   assets: readonly AssetRecord[];
@@ -85,6 +88,11 @@ export type AssetSchemaSnapshot = Readonly<{
   saveState: ProjectSaveState;
 }>;
 
+export function canReorderAssetTypes(state: AssetSchemaSnapshot): boolean {
+  return state.loaded && !state.loading && !state.blocked && !state.orderBlocked
+    && (state.reordering || (!state.saving && !state.dirty));
+}
+
 export type AssetSchemaStore = Readonly<{
   getSnapshot(): AssetSchemaSnapshot;
   subscribe(listener: () => void): () => void;
@@ -98,7 +106,7 @@ export type AssetSchemaStore = Readonly<{
   updateAsset(id: string, patch: Readonly<{name?: string; description?: string; color?: string | null; values?: Readonly<Record<string, AssetPropertyValue>>}>): Promise<boolean>;
   removeAsset(id: string): Promise<boolean>;
   updateType(id: string, patch: Readonly<{name?: string; description?: string; color?: string | null}>): Promise<boolean>;
-  moveType(id: string, direction: -1 | 1): Promise<boolean>;
+  moveType(id: string, destination: TemplateMove): Promise<boolean>;
   createField(input: CreateAssetFieldInput): Promise<boolean>;
   renameField(id: string, title: string): Promise<boolean>;
   removeAssetField(assetId: string, fieldId: string): Promise<boolean>;
@@ -1111,19 +1119,32 @@ export function createAssetSchemaStore(files: ProjectFiles, encodeGroup?: Encode
     return saveTemplates(types, selectedTypeId, {id, isNew: pendingTemplateEdit?.id === id && pendingTemplateEdit.isNew});
   }
 
-  function moveType(id: string, direction: -1 | 1): Promise<boolean> {
-    if (!alive || !loaded || snapshot.blocked || snapshot.orderBlocked || mutating
-      || (snapshot.saving || snapshot.dirty) && !snapshot.reordering) return Promise.resolve(false);
-    const types = [...currentTypes()].sort((a, b) => a.order - b.order);
-    const index = types.findIndex(type => type.id === id && type.status === "active");
-    if (index < 0 || direction !== -1 && direction !== 1) return Promise.resolve(false);
-    let target = index + direction;
-    while (types[target]?.status === "archived") target += direction;
-    if (!types[target]) return settleNoop();
-    [types[index], types[target]] = [types[target], types[index]];
+  function moveType(id: string, destination: TemplateMove): Promise<boolean> {
+    if (!alive || mutating || !canReorderAssetTypes(snapshot)) return Promise.resolve(false);
+    const types = currentTypes(); // The template list is validated and sorted by order on read and write.
+    const active = types.filter(type => type.status === "active");
+    const from = active.findIndex(type => type.id === id);
+    if (from < 0) return Promise.resolve(false);
+
+    let to: number;
+    if (typeof destination === "number") {
+      if (destination !== -1 && destination !== 1) return Promise.resolve(false);
+      to = from + destination;
+      if (to < 0 || to >= active.length) return settleNoop();
+    } else {
+      const before = destination.beforeId === null ? active.length : active.findIndex(type => type.id === destination.beforeId);
+      if (before < 0) return Promise.resolve(false);
+      to = before > from ? before - 1 : before;
+    }
+    if (to === from) return settleNoop();
+    const [moved] = active.splice(from, 1);
+    active.splice(to, 0, moved);
+    // Reuse the active slots, including their original order values in sparse lists.
+    let nextActive = 0;
+    const reordered = types.map(slot => slot.status === "active" ? {...active[nextActive++], order: slot.order} : slot);
     moving++;
     localError = null;
-    return templateStore.save(types.map((type, order) => ({...type, order}))).finally(() => { moving--; publish(); });
+    return templateStore.save(reordered).finally(() => { moving--; publish(); });
   }
 
   function createField(input: CreateAssetFieldInput): Promise<boolean> {

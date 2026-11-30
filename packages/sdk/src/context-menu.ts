@@ -31,6 +31,9 @@ export type MenuEntry<T = undefined> = MenuAction<T>
 
 export type MenuConfig<T = undefined> = readonly MenuEntry<T>[] | ((context: T) => readonly MenuEntry<T>[]);
 
+/** Completes a deferred touch menu while its original contact still owns the request. */
+export type ResumeTouchMenu = (position?: {x: number; y: number}) => void;
+
 /** Props accepted by the runtime menu-region component provided by context-menu. */
 export type ContextMenuRegionProps<T = undefined> = {
     /** The element must forward DOM props and its ref. */
@@ -41,6 +44,11 @@ export type ContextMenuRegionProps<T = undefined> = {
     resolveContext?: (target: Element | null) => T;
     mode?: "custom" | "native";
     disabled?: boolean;
+    /**
+     * Return false to veto opening. A touch menu can instead be deferred by returning false
+     * and calling resumeTouch later. The request expires on release, cancellation, or another menu opening.
+     */
+    onBeforeOpen?: (context: T, triggerEvent: Event, resumeTouch?: ResumeTouchMenu) => boolean | void;
     label?: string;
     density?: "comfortable" | "spacious" | "compact";
     onActionError?: (error: unknown) => void;
@@ -54,6 +62,8 @@ export type ContextMenuRegionProps<T = undefined> = {
  */
 export type ContextMenuService = {
     readonly Region: <T = undefined>(props: ContextMenuRegionProps<T>) => ReactElement;
+    /** Notifies synchronously when a menu in this UI takes ownership. Returns the unsubscribe function. */
+    subscribeToOpen(listener: () => void): () => void;
 };
 
 /** Shared capability key; consumers must declare it in requires. */

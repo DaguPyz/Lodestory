@@ -307,6 +307,34 @@ test("template create, rename, color and reorder persist only the complete templ
   await reopenedController.dispose();
 });
 
+test("a template drop fills only active order slots and saves the final list once", async () => {
+  const archived = type("10000000-0000-4000-8000-000000000003", {name: "旧模板", status: "archived", order: 4});
+  const third = type("10000000-0000-4000-8000-000000000004", {name: "丹药", color: "#557733", order: 12});
+  const original = [type(typeId, {order: 1}), archived, type(secondTypeId, {name: "兵器", order: 8}), third];
+  const f = byteStorageFixture();
+  seedFile(f, templatesPath, JSON.stringify(original));
+  const controller = f.files();
+  const store = storeFor(controller.service);
+  assert.equal(await store.load(), true);
+  store.selectType(secondTypeId);
+  const saves = () => f.calls.filter(call => call.command === "save_project_file").map(call => call.args.path);
+
+  assert.equal(await store.moveType(third.id, {beforeId: typeId}), true);
+  assert.deepEqual(diskTemplates(f), [{...third, order: 1}, archived, {...original[0], order: 8}, {...original[2], order: 12}]);
+  assert.equal(await store.moveType(third.id, {beforeId: typeId}), true, "dropping back in place is a no-op");
+  assert.equal(await store.moveType(third.id, {beforeId: archived.id}), false);
+  assert.equal(await store.moveType(archived.id, {beforeId: typeId}), false);
+  assert.equal(await store.moveType(third.id, {beforeId: "removed-template"}), false);
+  assert.deepEqual(saves(), [templatesPath]);
+
+  assert.equal(await store.moveType(third.id, {beforeId: null}), true);
+  assert.deepEqual(diskTemplates(f), original, "the last active slot accepts a drop");
+  assert.equal(store.getSnapshot().selectedTypeId, secondTypeId);
+  assert.deepEqual(saves(), [templatesPath, templatesPath]);
+  await store.dispose();
+  await controller.dispose();
+});
+
 test("template reordering leaves asset and field bytes untouched and never enumerates their values", async () => {
   const assetId = "60000000-0000-4000-8000-000000000091";
   const f = byteStorageFixture();
@@ -392,7 +420,7 @@ test("successive moves during a pending list save accumulate and persist the lat
 
   const firstMove = store.moveType(thirdTypeId, -1);
   await entered.promise;
-  const secondMove = store.moveType(thirdTypeId, -1);
+  const secondMove = store.moveType(thirdTypeId, {beforeId: typeId});
   assert.deepEqual(plain(store.getSnapshot().types.map(item => [item.id, item.order])), [
     [thirdTypeId, 0], [typeId, 1], [secondTypeId, 2],
   ]);

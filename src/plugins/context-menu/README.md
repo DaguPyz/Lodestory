@@ -27,6 +27,7 @@ const items: MenuEntry<Target>[] = [
 - `items` 接受列表或 `(context) => items` 同步函数；菜单项支持动作、分隔线、分组、子菜单，以及图标、快捷键提示、显示和禁用条件。配置函数应无副作用。
 - 菜单项 ID 在同一层级内唯一。`onSelect` 可返回 Promise；执行期间同一动作禁用，菜单关闭不取消已执行动作。
 - 默认使用 `context`；同一区域包含多个操作对象时，可通过 `resolveContext(target)` 根据触发元素获取上下文。上下文在打开时固定，配置与回调在执行前重新读取。调用方保持上下文不可变，并在回调中检查对象是否仍有效。
+- 区域可通过 `onBeforeOpen(context, triggerEvent, resumeTouch)` 协调菜单与拖拽等交互。返回 `false` 可取消本次打开。跟踪到原触点时，可先返回 `false`，再调用 `resumeTouch` 延迟打开。长按计时器传入最初的 `touchstart` 事件，浏览器发起的菜单请求传入 `contextmenu` 事件。Esc、第二根手指、原触点释放或新菜单接管都会让待定请求失效。菜单接管成功后会消费原触点的松手动作，之后可以点选菜单。
 - `children` 必须是单个 DOM 元素或能转发 DOM 属性与 ref 的自定义组件；通过 Base UI 的 `render` 组合复用原元素，组件不额外生成布局容器。
 - 文本输入默认使用原生菜单。显式的 `mode="custom"` 可在输入元素及区域内的可编辑后代上接入自定义菜单；`mode="native"` 保留原生行为并隔离外层菜单。嵌套区域仍使用自己的菜单策略。空配置和 `disabled` 同样不会触发外层菜单。
 - `density` 默认读取触发区域的密度并传给浮层。主题使用共享变量；快捷键提示只负责展示，实际快捷键由调用方注册。
@@ -41,6 +42,8 @@ const items: MenuEntry<Target>[] = [
 # Context Menu 插件
 
 插件在 UI 根包装层安装菜单运行环境，并通过 `@lodestory/sdk/context-menu` 提供 `contextMenuKey`。跨插件消费者声明 `requires: [contextMenuKey]`，再从服务取得 `Region` 来包裹支持右键菜单的元素；菜单项和区域属性类型也从该 SDK 入口导入。
+
+`ContextMenuService.subscribeToOpen(listener)` 同步通知窗口内菜单的接管。处理拖拽等互斥交互的组件可用它取消待定手势。订阅不会重放已打开的菜单，组件卸载时应调用返回的撤销函数。
 
 ```tsx
 import type { Plugin } from "@lodestory/sdk";

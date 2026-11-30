@@ -122,10 +122,17 @@
               },
             }));
             for (const directory of [".lodestory", ".lodestory/assets"]) state.directories.add(directory);
-            files.set(".lodestory/assets/templates.json", encode(JSON.stringify([
+            const templates = [
               {id: peopleId, name: longPreview ? "来自北境边城的流亡者与同行之人" : "人物", description: "故事中的角色", order: 0, status: "active"},
               {id: artsId, name: "功法", description: "修炼与施展的方法", order: 1, status: "active"},
-            ])));
+            ];
+            if (scenario === "asset-template-workspace-sort" || scenario === "asset-template-workspace-gestures") {
+              for (let order = templates.length; order < 32; order++) {
+                templates.push({id: `10000000-0000-4000-8000-${String(order + 1).padStart(12, "0")}`,
+                  name: `模板${order + 1}`, description: "", order, status: "active"});
+              }
+            }
+            files.set(".lodestory/assets/templates.json", encode(JSON.stringify(templates)));
             const workspaceFields = [field(ageId, peopleId, "年龄", "number", 0, {}, {defaultValue: 18}),
                 field(identityId, peopleId, "身份", "text", 1, {}, {defaultValue: "门派弟子"}),
                 field(factionId, peopleId, "所属门派", "text", 2),
@@ -418,6 +425,10 @@
           if (scenario === "asset-types-delete-save-once" && command === "save_project_file" && path === ".lodestory/assets/templates.json" && !state.assetTypeDeleteSaveFailed) {
             state.assetTypeDeleteSaveFailed = true;
             throw {message: "类型删除保存失败：模拟首次写入失败，请重试。"};
+          }
+          if (scenario === "asset-template-workspace-sort" && command === "save_project_file" && path === ".lodestory/assets/templates.json" && !state.templateOrderSaveFailed) {
+            state.templateOrderSaveFailed = true;
+            throw {message: "模板顺序保存失败，请重试。"};
           }
           if (scenario === "asset-template-workspace-save-once" && command === "save_project_file" && path.endsWith("/10000000-0000-4000-8000-000000000002.json") && !state.assetWorkspaceSaveFailed) {
             state.assetWorkspaceSaveFailed = true;

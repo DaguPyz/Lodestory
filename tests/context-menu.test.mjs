@@ -71,3 +71,61 @@ test("one instance remains active on reopen and separate windows are isolated", 
   second.closeAll("action");
   assert.deepEqual(calls, ["first:dismiss", "second:action"]);
 });
+
+test("menu activation synchronously notifies the current window's subscribers", () => {
+  const manager = createMenuCoordinator();
+  const otherWindow = createMenuCoordinator();
+  const calls = [];
+  const unsubscribe = manager.subscribeToOpen(() => calls.push("open"));
+  manager.activate("one", reason => calls.push(reason));
+  otherWindow.activate("other", noop);
+  manager.activate("one", noop);
+  manager.activate("two", noop);
+  unsubscribe();
+  manager.activate("three", noop);
+  assert.deepEqual(calls, ["open", "switch", "open"]);
+});
+
+test("only the release which opened a touch menu is consumed", () => {
+  const menus = createMenuCoordinator();
+  const first = {identifier: 1, clientX: 50, clientY: 80};
+  const second = {identifier: 2, clientX: 150, clientY: 80};
+  const start = {touches: [first]};
+  const releases = [];
+  const lift = contact => menus.endTouch({
+    type: "touchend", changedTouches: [contact], cancelable: true,
+    preventDefault: () => releases.push(contact.identifier),
+  });
+  menus.startTouch(start);
+  assert.equal(menus.isPendingTouch(start), true);
+  menus.consumeTouch(start);
+  menus.activate("touch-menu", noop);
+  menus.startTouch({touches: [first, second]});
+  lift(second);
+  assert.deepEqual(releases, []);
+  lift(first);
+  assert.deepEqual(releases, [1]);
+  assert.equal(menus.isPendingTouch(start), false);
+
+  const next = {touches: [first]};
+  menus.startTouch(next);
+  lift(first);
+  assert.deepEqual(releases, [1]);
+  assert.equal(menus.isPendingTouch(next), false);
+});
+
+test("cancelled or moved contacts cannot resume a pending context menu", () => {
+  const menus = createMenuCoordinator();
+  const contact = {identifier: 1, clientX: 42, clientY: 60};
+  const first = {touches: [contact]};
+  menus.startTouch(first);
+  menus.moveTouch({touches: [{...contact, clientY: 72}]});
+  assert.equal(menus.isPendingTouch(first), false);
+
+  const next = {touches: [contact]};
+  menus.startTouch(next);
+  menus.cancelTouch(first);
+  assert.equal(menus.isPendingTouch(next), true);
+  menus.activate("new-menu", noop);
+  assert.equal(menus.isPendingTouch(next), false);
+});

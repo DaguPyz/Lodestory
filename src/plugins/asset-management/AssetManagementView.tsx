@@ -1,13 +1,14 @@
 import type {I18nService, Translate} from "@lodestory/sdk/i18n";
 import {useTranslation} from "../../utils/useTranslation";
-import {useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from "react";
+import {useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent} from "react";
 import type {WorkbenchService} from "@lodestory/sdk/workbench";
 import type {ContextMenuService, MenuEntry} from "@lodestory/sdk/context-menu";
 import {Button, Dialog, DialogActions, Icon, IconButton} from "@lodestory/ui";
 import type {AssetSessionResources} from "./assetManagementPlugin";
-import type {AssetFieldDefinition} from "./assetSchemaStore";
+import {canReorderAssetTypes, type AssetFieldDefinition} from "./assetSchemaStore";
 import {AssetSchemaForm, type AssetSchemaDraft} from "./AssetSchemaForm";
 import {assetCardColorStyle} from "./assetCardColor";
+import {createTemplateListGestures} from "./templateListDrag";
 
 export type AssetViewProps = {
   i18n?: I18nService;
@@ -43,6 +44,7 @@ function TypeNavigation({t, resource, contextMenus, active, onOpenTypes, onOpenA
   const {store} = resource;
   const MenuRegion = contextMenus.Region;
   const listSurface = useRef<HTMLDivElement>(null);
+  const [gestures] = useState(createTemplateListGestures);
   const deleteCancel = useRef<HTMLButtonElement>(null);
   const editingToken = useRef(Symbol("asset-navigation-delete"));
   const epoch = useRef(0);
@@ -52,25 +54,57 @@ function TypeNavigation({t, resource, contextMenus, active, onOpenTypes, onOpenA
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const types = snapshot.types.filter(item => item.status === "active").sort((a, b) => a.order - b.order);
   const disabled = !active || snapshot.loading || snapshot.saving || snapshot.blocked || !snapshot.loaded || snapshot.dirty || pending || deleteTarget !== null;
+  const visibleOrder = types.map(type => type.id).join(",");
+  const allowDrag = types.length > 1 && active && !pending && !deleteTarget && canReorderAssetTypes(snapshot);
+  const navigationError = snapshot.error ?? (deleteTarget ? null : error);
   const deletionPendingSave = deleteTarget !== null && snapshot.dirty
     && (snapshot.pendingTypeRemoval === deleteTarget.id || !snapshot.types.some(type => type.id === deleteTarget.id));
   useLayoutEffect(() => () => {
     epoch.current++;
     resource.editing.delete(editingToken.current);
   }, [resource]);
+  useLayoutEffect(() => {
+    const surface = listSurface.current;
+    if (!active || !surface) return;
+    const stopListening = gestures.listen(surface);
+    const unsubscribe = contextMenus.subscribeToOpen(gestures.cancelAll);
+    return () => {
+      unsubscribe();
+      stopListening();
+    };
+  }, [active, contextMenus, gestures, resource]);
+  useLayoutEffect(() => gestures.layoutChanged(), [gestures, allowDrag, visibleOrder]);
   const counts = useMemo(() => {
     const byType = new Map<string | null, number>();
     for (const asset of snapshot.assets) byType.set(asset.typeId, (byType.get(asset.typeId) ?? 0) + 1);
     return byType;
   }, [snapshot.assets]);
   const unclassifiedCount = snapshot.assets.length - types.reduce((total, type) => total + (counts.get(type.id) ?? 0), 0);
+  function canPress() { return canInteract() && resource.editing.size === 0; }
   function openTemplate(id: string | null) {
-    if (!canInteract() || resource.editing.size > 0) return;
+    if (!canPress()) return;
     if (store.selectType(id) && store.selectAsset(null)) onOpenAssets();
   }
   function canManage() {
     const current = store.getSnapshot();
-    return canInteract() && resource.editing.size === 0 && current.loaded && !current.loading && !current.saving && !current.blocked && !current.dirty;
+    return canPress() && current.loaded && !current.loading && !current.saving && !current.blocked && !current.dirty;
+  }
+  async function saveOrder(operation: () => Promise<boolean>) {
+    const operationEpoch = epoch.current;
+    setError(null);
+    try {
+      if (!await operation() && epoch.current === operationEpoch && !store.getSnapshot().error) {
+        setError(t("未能保存模板顺序，请重试。"));
+      }
+    } catch (cause) {
+      if (epoch.current === operationEpoch) setError(cause instanceof Error ? cause.message : t("保存失败，请重试。"));
+    }
+  }
+  function dropTemplate(id: string, beforeId: string | null) {
+    if (canPress() && canReorderAssetTypes(store.getSnapshot())) void saveOrder(() => store.moveType(id, {beforeId}));
+  }
+  function handlePointerButton(event: PointerEvent<HTMLDivElement>) {
+    gestures.handleButton(event.nativeEvent, event.currentTarget, canPress, dropTemplate);
   }
   function newTemplate() {
     if (canManage() && store.requestTypeCreation()) onOpenTypes();
@@ -111,29 +145,42 @@ function TypeNavigation({t, resource, contextMenus, active, onOpenTypes, onOpenA
       if (operationEpoch === epoch.current) setPending(false);
     }
   }
-  return <MenuRegion label={t("资产模板列表操作")} disabled={disabled} fallbackFocus={() => listSurface.current}
+  return <MenuRegion label={t("资产模板列表操作")} disabled={disabled} onBeforeOpen={gestures.beforeMenuOpen} fallbackFocus={() => listSurface.current}
     items={[{id: "new-template", label: t("新建资产模板"), icon: <Icon name="plus"/>, disabled: () => !canManage(), restoreFocus: false, onSelect: newTemplate}]}>
-  <div className="asset-navigation" ref={listSurface} tabIndex={active ? 0 : -1} aria-label={t("资产模板列表")}>
+  <div className="asset-navigation" ref={listSurface} tabIndex={active ? 0 : -1} aria-label={t("资产模板列表")}
+    onPointerDownCapture={handlePointerButton} onPointerMoveCapture={handlePointerButton} onPointerUpCapture={handlePointerButton}>
     {snapshot.loading && <p className="asset-navigation-message" role="status">{t("正在读取资产模板…")}</p>}
-    {snapshot.error && <p className="asset-navigation-message" role="alert">{t(snapshot.error)}</p>}
+    {navigationError && <div className="asset-navigation-message" role="alert">
+      {t(navigationError)}
+      {!resource.editing.size && snapshot.dirty && <Button variant="ghost" disabled={!active || pending || snapshot.saving}
+        onClick={() => { if (canInteract() && !resource.editing.size) void saveOrder(store.retry); }}>{t("重试")}</Button>}
+    </div>}
     {snapshot.loaded && !snapshot.blocked && types.length === 0 && <p className="asset-navigation-message">{t("右键新建资产模板，定义字段后再添加具体对象。")}</p>}
-    <ul className="asset-type-list" aria-label={t("资产模板")}>
+    <ul className="asset-type-list" aria-label={t("资产模板")}
+      onClickCapture={event => {
+        // Browsers can dispatch a click on the captured button even after a drop or Escape.
+        if (!event.currentTarget.contains(event.target as Node) || !gestures.blocksClick(event.nativeEvent)) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}>
       {types.map(type => {
         const objectCount = counts.get(type.id) ?? 0;
-        return <li key={type.id}>
-          <MenuRegion context={type.id} label={t("{name}资产模板操作", {values: {name: type.name}})} disabled={disabled} fallbackFocus={() => listSurface.current} items={[
+        return <MenuRegion key={type.id} context={type.id} label={t("{name}资产模板操作", {values: {name: type.name}})}
+          disabled={disabled} onBeforeOpen={gestures.beforeMenuOpen} fallbackFocus={() => listSurface.current} items={[
             {id: "template-settings", label: t("模板设置"), disabled: () => !canManage(), restoreFocus: false, onSelect: openSettings},
             {id: "delete-template", label: t("删除模板"), disabled: () => !canManage(), restoreFocus: false, onSelect: confirmRemoval},
             {id: "new-template", label: t("新建资产模板"), icon: <Icon name="plus"/>, disabled: () => !canManage(), restoreFocus: false, onSelect: newTemplate},
           ]}>
-          <button type="button" className="asset-type-entry" aria-label={t("{name}，{count} 个对象", {count: objectCount, values: {name: type.name, count: objectCount}})}
-            data-colored={type.color ? true : undefined} style={assetCardColorStyle(type.color)}
-            aria-pressed={snapshot.selectedTypeId === type.id} disabled={!active} onClick={() => openTemplate(type.id)}>
-            <strong className="asset-type-name" title={type.name}>{type.name}</strong>
-            <span className="asset-type-count" aria-hidden="true">{objectCount}</span>
-          </button>
-          </MenuRegion>
-        </li>;
+          <li data-template-id={type.id}>
+            <button type="button" className="asset-type-entry" aria-label={t("{name}，{count} 个对象", {count: objectCount, values: {name: type.name, count: objectCount}})}
+              data-sortable={allowDrag || undefined}
+              data-colored={type.color ? true : undefined} style={assetCardColorStyle(type.color)}
+              aria-pressed={snapshot.selectedTypeId === type.id} disabled={!active} onClick={() => openTemplate(type.id)}>
+              <strong className="asset-type-name" title={type.name}>{type.name}</strong>
+              <span className="asset-type-count" aria-hidden="true">{objectCount}</span>
+            </button>
+          </li>
+        </MenuRegion>;
       })}
       {unclassifiedCount > 0 && <li><button type="button" className="asset-type-entry" disabled={!active}
         aria-label={t("未分类对象，{unclassifiedCount} 个旧对象", {values: {unclassifiedCount}})}
@@ -204,8 +251,7 @@ function TypeEditor({t, resource, contextMenus, active, canInteract, onOpenAsset
   const deletionPendingSave = deleteTarget !== null && snapshot.dirty
     && (snapshot.pendingTypeRemoval === deleteTarget.id || !snapshot.types.some(type => type.id === deleteTarget.id));
   const deletionError = error ?? (deletionPendingSave ? snapshot.error : null);
-  const orderDisabled = !active || !snapshot.loaded || snapshot.loading || snapshot.blocked || snapshot.orderBlocked || editing
-    || pending && !snapshot.reordering || snapshot.dirty && !snapshot.reordering || snapshot.saving && !snapshot.reordering;
+  const orderDisabled = !active || editing || !canReorderAssetTypes(snapshot) || (pending && !snapshot.reordering);
 
   useLayoutEffect(() => () => {
     epoch.current++;
@@ -253,8 +299,8 @@ function TypeEditor({t, resource, contextMenus, active, canInteract, onOpenAsset
   }
   async function moveType(id: string, direction: -1 | 1) {
     const current = store.getSnapshot();
-    if (!activeRef.current || !canInteract() || resource.editing.size > 0 || !current.loaded || current.loading || current.blocked
-      || current.orderBlocked || (pending && !current.reordering) || (current.saving && !current.reordering) || (current.dirty && !current.reordering)) return;
+    if (!activeRef.current || !canInteract() || resource.editing.size > 0 || !canReorderAssetTypes(current)
+      || (pending && !current.reordering)) return;
     const operationEpoch = epoch.current;
     reorderRequests.current++;
     setPending(true);
@@ -262,7 +308,7 @@ function TypeEditor({t, resource, contextMenus, active, canInteract, onOpenAsset
     try {
       const accepted = await store.moveType(id, direction);
       if (operationEpoch !== epoch.current) return;
-      if (!accepted) setError(store.getSnapshot().error ?? t("未能保存模板顺序，请重试。"));
+      if (!accepted && !store.getSnapshot().error) setError(t("未能保存模板顺序，请重试。"));
     } catch (cause) {
       if (operationEpoch === epoch.current) setError(cause instanceof Error ? cause.message : t("保存失败，请重试。"));
     } finally {

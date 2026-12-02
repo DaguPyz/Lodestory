@@ -6,6 +6,7 @@ import {layoutKey} from "@lodestory/sdk/layout";
 import {pluginPackagesKey} from "@lodestory/sdk/plugin-packages";
 import {workbenchKey} from "@lodestory/sdk/workbench";
 import {workbenchTabsExternalCapability, workbenchTabsKey} from "@lodestory/sdk/workbench-tabs";
+import {Icon} from "@lodestory/ui";
 import {createWorkbenchTabsStore, type WorkbenchTabsStore} from "./workbenchTabsStore";
 import {WorkbenchTabs} from "./WorkbenchTabs";
 import "./workbench-tabs.css";
@@ -37,6 +38,7 @@ export function createWorkbenchTabsPlugin(): Plugin {
         id: "workbench-tabs.tabs",
         title: "工作台页签",
         role: "tabs",
+        icon: <Icon name="tabs"/>,
         render: ({active}) => <WorkbenchTabs active={active} store={tabs} i18n={i18n} contextMenus={contextMenus}/>,
       }));
       removeCapability = packages.registerCapability(workbenchTabsExternalCapability);

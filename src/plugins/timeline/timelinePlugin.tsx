@@ -429,6 +429,7 @@ export function createTimelinePlugin(): Plugin {
         title: "时间线画布",
         role: "main",
         order: 10,
+        icon: <Icon name="timeline"/>,
         render: ({active}) => <TimelineMain i18n={i18n} workbench={workbench} canvas={canvas} contextMenus={contextMenus} assetCatalog={assetCatalog} sessions={sessions} active={active}
           onEditingChange={(sessionId, timelineId, editing) => {
             const resource = sessions.get(sessionId);

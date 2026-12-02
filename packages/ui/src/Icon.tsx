@@ -89,6 +89,33 @@ const shapes = {
       <path d="M15 4v16" />
     </>
   ),
+  layoutSingle: <rect x="2" y="5" width="20" height="14" rx="1.5" />,
+  layoutLeft: (
+    <>
+      <rect x="2" y="5" width="20" height="14" rx="1.5" />
+      <path d="M8 5v14" />
+    </>
+  ),
+  timeline: (
+    <>
+      <path d="M3 12h18M6 10v2m6 0v2m6-4v2" />
+      <circle cx="6" cy="8" r="2" />
+      <circle cx="12" cy="16" r="2" />
+      <circle cx="18" cy="8" r="2" />
+    </>
+  ),
+  tabs: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="1.5" />
+      <path d="M3 10h18M10 5v5M16 5v5" />
+    </>
+  ),
+  progress: (
+    <>
+      <rect x="3" y="9" width="18" height="6" rx="2" />
+      <path d="M6 12h7" />
+    </>
+  ),
   focus: <path d="M8 3H3v5M16 3h5v5M21 16v5h-5M8 21H3v-5" />,
   history: (
     <>

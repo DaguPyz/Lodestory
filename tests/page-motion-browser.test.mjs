@@ -202,11 +202,31 @@ test('page motion preserves editing state, coordinates menus and supports reduce
   await capture('workbench-light');
 
   await page.getByRole('button', {name: '布局内容', exact: true}).click();
-  await page.getByRole('menu', {name: '布局内容'}).waitFor();
-  await page.getByRole('menuitem', {name: '隐藏工程文件', exact: true}).click();
+  const layoutMenu = page.getByRole('menu', {name: '布局内容', exact: true});
+  const single = layoutMenu.getByRole('menuitemradio', {name: '单栏', exact: true});
+  const left = layoutMenu.getByRole('menuitemradio', {name: '左侧栏', exact: true});
+  await layoutMenu.waitFor();
+  assert.equal(await left.getAttribute('aria-checked'), 'true');
+  await single.click();
+  await layoutMenu.waitFor({state: 'detached'});
+  await page.getByRole('button', {name: '退出专注模式', exact: true}).waitFor();
+  await page.getByRole('button', {name: '布局内容', exact: true}).click();
+  assert.equal(await single.getAttribute('aria-checked'), 'true');
+  await left.click();
+  await layoutMenu.waitFor({state: 'detached'});
+  assert.equal(await editorHandle.evaluate(e => e.isConnected), true, 'layout presets keep the same editor mounted');
+  assert.match(await editor.inputValue(), /视觉更新验收/);
+
+  await page.getByRole('button', {name: '布局内容', exact: true}).click();
+  const projectFilesContent = layoutMenu.getByRole('menuitemcheckbox', {name: '工程文件', exact: true});
+  assert.equal(await projectFilesContent.count(), 0);
+  await layoutMenu.getByRole('menuitem', {name: '自定义显示', exact: true}).click();
+  assert.equal(await projectFilesContent.getAttribute('aria-checked'), 'true');
+  await projectFilesContent.click();
   assert.equal(await page.getByRole('menu', {name: '布局内容'}).isVisible(), true,
     'content toggles keep their menu open');
-  await page.getByRole('menuitem', {name: '显示工程文件', exact: true}).click();
+  assert.equal(await projectFilesContent.getAttribute('aria-checked'), 'false');
+  await projectFilesContent.click();
   await page.keyboard.press('Escape');
   await page.getByRole('menu').waitFor({state: 'detached'});
   assert.equal(await editorHandle.evaluate(e => e.isConnected), true, 'panel toggles do not remount the editor');

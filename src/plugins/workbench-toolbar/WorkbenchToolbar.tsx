@@ -49,6 +49,7 @@ function ToolbarView({model, layout, i18n, projectName, enabled, onSearch, searc
   const snapshot = useSyncExternalStore(layout.subscribe, layout.getSnapshot, layout.getSnapshot);
   const {t} = useSyncExternalStore(i18n.subscribe, i18n.getSnapshot, i18n.getSnapshot);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [customExpanded, setCustomExpanded] = useState(false);
   const [instantCloseOwners, setInstantCloseOwners] = useState<ReadonlySet<string>>(() => new Set());
   const [menuDensity, setMenuDensity] = useState("comfortable");
   const toolbar = useRef<HTMLDivElement>(null);
@@ -60,6 +61,9 @@ function ToolbarView({model, layout, i18n, projectName, enabled, onSearch, searc
   const contentTriggerId = `${menuOwner}-content-trigger`;
   const menus = useContextMenus();
   const shown = (id: string) => snapshot.shownIds.includes(id);
+  const {left, right} = snapshot.sidebars ?? {};
+  const hasPresets = Boolean(left || right);
+  const preset = right && shown(right) ? "" : left && shown(left) ? "left" : "single";
 
   function setInstantClose(owner: string, immediate: boolean) {
     setInstantCloseOwners(current => {
@@ -79,6 +83,7 @@ function ToolbarView({model, layout, i18n, projectName, enabled, onSearch, searc
   function menuOpenChanged(owner: string, nextOpen: boolean, details: Menu.Root.ChangeEventDetails) {
     if (nextOpen) {
       if (!enabled) return;
+      if (owner === contentOwner) setCustomExpanded(false);
       setInstantClose(owner, false);
       const densityRoot = toolbar.current?.closest<HTMLElement>("[data-ui-density]");
       setMenuDensity(densityRoot?.dataset.uiDensity ?? "comfortable");
@@ -188,17 +193,35 @@ function ToolbarView({model, layout, i18n, projectName, enabled, onSearch, searc
         onOpenChange={(nextOpen, details) => menuOpenChanged(contentOwner, nextOpen, details)}
         onOpenChangeComplete={isOpen => menuCloseCompleted(contentOwner, isOpen)}>
         <Menu.Trigger id={contentTriggerId} render={<IconButton label={t("布局内容")} data-toolbar-content-trigger/>}>
-          <Icon name="more"/>
+          <Icon name="layoutLeft"/>
         </Menu.Trigger>
         <Menu.Portal className="toolbar-menu-portal" data-ui-density={menuDensity}>
           <Menu.Positioner className="toolbar-menu-positioner" side="bottom" align="end" sideOffset={4} collisionPadding={8}>
-            <Menu.Popup ref={contentPopupRef} className="toolbar-menu-popup" aria-label={t("显示或隐藏内容")}
+            <Menu.Popup ref={contentPopupRef} className="toolbar-menu-popup toolbar-layout-menu" aria-label={t("布局内容")}
               data-toolbar-menu-instant={menuIsImmediate(contentOwner) || undefined}>
-              {snapshot.contents.filter(entry => entry.id !== workbenchToolbarId).map(entry => <Menu.Item key={entry.id}
-                nativeButton={true} render={<Button variant="ghost" data-toolbar-menu-item/>} disabled={!enabled} closeOnClick={false}
-                aria-pressed={shown(entry.id)} onClick={() => perform(() => model?.toggleContent(entry.id))}>
-                {t(shown(entry.id) ? "隐藏{title}" : "显示{title}", {values: {title: t(entry.title)}})}
-              </Menu.Item>)}
+              {hasPresets && <>
+                <Menu.RadioGroup className="toolbar-layout-tiles toolbar-layout-presets" aria-label={t("布局预设")} value={preset}
+                  onValueChange={value => perform(value === "single" ? model?.enterFocus : model?.showLeftSidebar)}>
+                  <Menu.RadioItem value="single" nativeButton closeOnClick disabled={!enabled} render={<Button variant="ghost"/>}>
+                    <Icon name="layoutSingle"/><span>{t("单栏")}</span>
+                  </Menu.RadioItem>
+                  {left && <Menu.RadioItem value="left" nativeButton closeOnClick disabled={!enabled} render={<Button variant="ghost"/>}>
+                    <Icon name="layoutLeft"/><span>{t("左侧栏")}</span>
+                  </Menu.RadioItem>}
+                </Menu.RadioGroup>
+                <Menu.Item nativeButton render={<Button variant="ghost" data-toolbar-menu-item data-toolbar-layout-disclosure/>}
+                  disabled={!enabled} closeOnClick={false} aria-expanded={customExpanded} onClick={() => setCustomExpanded(value => !value)}>
+                  <span>{t("自定义显示")}</span><Icon name={customExpanded ? "chevronUp" : "chevronDown"} size="small"/>
+                </Menu.Item>
+              </>}
+              {(!hasPresets || customExpanded) && <Menu.Group className="toolbar-layout-tiles toolbar-layout-contents" aria-label={t("自定义显示")}>
+                {snapshot.contents.filter(entry => entry.id !== workbenchToolbarId).map(entry => <Menu.CheckboxItem key={entry.id}
+                  nativeButton render={<Button variant="ghost"/>} disabled={!enabled} closeOnClick={false}
+                  checked={shown(entry.id)} onCheckedChange={() => perform(() => model?.toggleContent(entry.id))}>
+                  <span className="toolbar-layout-content-icon" aria-hidden="true">{entry.icon ?? <Icon name="layoutSingle"/>}</span>
+                  <span>{t(entry.title)}</span>
+                </Menu.CheckboxItem>)}
+              </Menu.Group>}
             </Menu.Popup>
           </Menu.Positioner>
         </Menu.Portal>

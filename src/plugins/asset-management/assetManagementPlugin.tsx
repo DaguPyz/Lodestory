@@ -190,6 +190,7 @@ export function createAssetManagementPlugin(): Plugin {
           title: "模板设置",
           role: "main",
           order: 20,
+          icon: <Icon name="slidersHorizontal"/>,
           render: ({active}) => <AssetTypeEditor i18n={i18n} workbench={workbench} sessions={sessions} contextMenus={contextMenus}
             active={active} onOpenTypes={onOpenTypes} onOpenAssetList={openAssetList}/>,
         }));
@@ -198,6 +199,7 @@ export function createAssetManagementPlugin(): Plugin {
           title: "对象管理",
           role: "main",
           order: 21,
+          icon: <Icon name="grid"/>,
           render: ({active}) => <AssetRecordsEditor i18n={i18n} workbench={workbench} sessions={sessions} contextMenus={contextMenus}
             active={active} onOpenTypes={onOpenTypes} onOpenAssetList={openAssetList} onOpenAsset={openAsset} assetEditor={panels.service}/>,
         }));

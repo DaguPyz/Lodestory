@@ -13,6 +13,7 @@ export type WorkbenchToolbarModel = {
   subscribe(listener: () => void): () => void;
   enterFocus(): boolean;
   exitFocus(): boolean;
+  showLeftSidebar(): boolean;
   toggleContent(id: string): boolean;
   showToolbar(): boolean;
   leaveProject(): Promise<boolean>;
@@ -106,6 +107,15 @@ export function createWorkbenchToolbarModel(
     exitFocus() {
       if (!canInteract()) return false;
       restoreFocus();
+      return true;
+    },
+    showLeftSidebar() {
+      if (!canInteract()) return false;
+      const left = layout.getSnapshot().sidebars?.left;
+      if (!left) return false;
+      layout.show(left);
+      const {sidebars, shownIds} = layout.getSnapshot();
+      if (sidebars?.right && shownIds.includes(sidebars.right)) layout.hide(sidebars.right);
       return true;
     },
     toggleContent(id) {

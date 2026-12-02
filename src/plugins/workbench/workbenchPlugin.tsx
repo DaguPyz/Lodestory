@@ -6,6 +6,7 @@ import {themeKey} from "@lodestory/sdk/theme";
 import {errorUiKey} from "@lodestory/sdk/error";
 import {windowShellKey} from "@lodestory/sdk/window-shell";
 import {shortcutsKey, shortcutScopeIds} from "@lodestory/sdk/shortcuts";
+import {Icon} from "@lodestory/ui";
 import {flushSync} from "react-dom";
 import {appPages} from "../../app/pages";
 import "../../styles.css";
@@ -66,6 +67,7 @@ export function createWorkbenchPlugin(): Plugin {
       });
       removeStatus = context.track(layout.registerContent({
         id: "workbench.loading", title: "项目加载进度", role: "status", order: 100,
+        icon: <Icon name="progress"/>,
         render: () => <WorkbenchLoadingStatus workbench={store.service}/>,
       }));
       removeGuard = context.track(ui.registerNavigationGuard({id: "workbench", prepare: store.prepareNavigation}));

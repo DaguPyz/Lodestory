@@ -33,6 +33,8 @@ export type LayoutSnapshot = {
   readonly contents: readonly LayoutContent[];
   /** 布局内部正在展示的内容；页面暂时隐藏不会清空它，内容的 active 还需结合页面状态。 */
   readonly shownIds: readonly string[];
+  /** 可选的侧栏选中项。收起时仍保留 ID，可通过 show(id) 再次展开。 */
+  readonly sidebars?: Readonly<{left?: string; right?: string}>;
 };
 
 /** 可替换布局的公共能力；不承载项目、文档、保存或具体布局尺寸。 */

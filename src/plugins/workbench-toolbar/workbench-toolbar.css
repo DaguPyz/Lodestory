@@ -88,6 +88,80 @@
   background: var(--ui-surface-hover);
 }
 
+.toolbar-layout-menu { width: min(17rem, var(--available-width)); }
+
+.toolbar-layout-tiles {
+  display: grid;
+  gap: var(--ui-space-2);
+}
+
+.toolbar-layout-presets {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  padding-bottom: var(--ui-space-2);
+  border-bottom: 1px solid var(--ui-border-divider);
+}
+
+.toolbar-layout-contents {
+  grid-template-columns: repeat(auto-fit, minmax(min(4.5rem, 100%), 1fr));
+}
+
+.toolbar-layout-tiles > .button {
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  min-width: 0;
+  padding: var(--ui-space-3) var(--ui-space-2);
+  border-radius: var(--ui-radius-row);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.toolbar-layout-contents > .button {
+  justify-content: flex-start;
+  gap: var(--ui-space-2);
+  padding-inline: var(--ui-space-1);
+  font-size: var(--ui-font-size-caption);
+  line-height: var(--ui-line-height-caption);
+}
+
+.toolbar-layout-content-icon {
+  display: grid;
+  place-items: center;
+  width: var(--ui-icon-size);
+  height: var(--ui-icon-size);
+  flex-shrink: 0;
+}
+
+.toolbar-layout-content-icon > * { max-width: 100%; max-height: 100%; }
+
+.toolbar-layout-presets .icon {
+  width: 3rem;
+  height: 2.5rem;
+  stroke-width: 1;
+}
+
+.toolbar-layout-tiles > [data-highlighted] {
+  color: var(--ui-state-hover-foreground);
+  background: var(--ui-surface-hover);
+}
+
+.toolbar-layout-tiles > [aria-checked="true"] {
+  color: var(--ui-state-selected-foreground);
+  background: var(--ui-surface-selected);
+}
+
+.toolbar-layout-tiles > [aria-checked="true"]:is(:hover, [data-highlighted]) {
+  color: var(--ui-state-selected-hover-foreground);
+  background: var(--ui-surface-selected-hover);
+}
+
+.toolbar-layout-tiles > [aria-checked="true"]:active {
+  color: var(--ui-state-selected-pressed-foreground);
+  background: var(--ui-state-selected-pressed-background);
+}
+
+.toolbar-layout-menu > [data-toolbar-layout-disclosure] { justify-content: space-between; }
+
 .workbench-toolbar {
   container: workbench-toolbar / inline-size;
   display: flex;
@@ -136,4 +210,9 @@
 
 @media (forced-colors: active) {
   .toolbar-menu-popup { border-color: ButtonText; }
+  .toolbar-layout-tiles > .button[aria-checked="true"] {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
+  }
 }

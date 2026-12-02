@@ -6,6 +6,7 @@ import {uiKey} from "@lodestory/sdk/ui";
 import {workbenchKey} from "@lodestory/sdk/workbench";
 import {shortcutsKey, shortcutCommandIds, shortcutScopeIds} from "@lodestory/sdk/shortcuts";
 import {projectSearchKey, type ProjectSearchRecord} from "@lodestory/sdk/project-search";
+import {Icon} from "@lodestory/ui";
 import {createProjectManagementModel, type ProjectManagementModel, type ProjectTreeEntry} from "./projectManagementModel";
 import {ProjectFiles, ProjectDialogs} from "./ProjectManagementView";
 import "./project-management.css";
@@ -185,6 +186,7 @@ export function createProjectManagementPlugin(): Plugin {
             }));
             removers.push(context.track(layout.registerContent({
                 id: "project-management.files", title: "工程文件", role: "navigation",
+                icon: <Icon name="file"/>,
                 render: ({active: visible}) => <ProjectFiles i18n={i18n} workbench={workbench} models={models} shortcuts={shortcuts} active={visible}/>,
             })));
             removers.push(context.track(ui.addWrapper({

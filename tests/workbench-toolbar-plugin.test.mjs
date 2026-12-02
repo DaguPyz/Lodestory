@@ -181,6 +181,43 @@ test("panel toggles leave focus first, while main and status toggles do not chan
   model.dispose();
 });
 
+test("the left sidebar preset reopens the selected contribution and keeps the current main content", () => {
+  const fixture = createMainFixture();
+  const activeSession = session();
+  const workbench = createWorkbench(activeSession);
+  const {createLayoutStore} = fixture.loadModule("plugins/default-layout/layoutStore.ts");
+  const layout = createLayoutStore(remove => remove());
+  const registrations = layout.registerContents(entries.map(entry => ({...entry, render: () => null})));
+  const outline = layout.registerContent({id: "outline.navigation", title: "大纲", role: "navigation", order: 10, render: () => null});
+  layout.start();
+  const {model} = makeModel(fixture, {session: activeSession, workbench, layout});
+  const shown = id => layout.getSnapshot().shownIds.includes(id);
+
+  layout.show("outline.navigation");
+  assert.equal(model.enterFocus(), true);
+  assert.equal(layout.getSnapshot().sidebars.left, "outline.navigation");
+  assert.equal(shown("outline.navigation"), false);
+  assert.equal(model.showLeftSidebar(), true);
+  assert.equal(model.getSnapshot().focusMode, false);
+  assert.equal(shown("outline.navigation"), true);
+  assert.equal(shown("example.auxiliary"), false);
+
+  layout.show("example.auxiliary");
+  assert.equal(model.showLeftSidebar(), true);
+  assert.equal(shown("example.auxiliary"), false);
+  assert.equal(shown("body-editor.main"), true);
+  assert.equal(shown("writing-status.status"), true);
+
+  outline();
+  assert.equal(model.showLeftSidebar(), true);
+  assert.equal(shown("project-management.files"), true);
+  registrations[1]();
+  assert.equal(model.showLeftSidebar(), false);
+  assert.equal(shown("body-editor.main"), true);
+  model.dispose();
+  layout.dispose();
+});
+
 test("busy, inactive, stale-session, and hidden-toolbar states block toolbar actions; recovery can show the toolbar", async () => {
   const fixture = createMainFixture();
   const activeSession = session();
@@ -243,6 +280,8 @@ test("toolbar UI exposes project actions, layout toggles, focus, and search", as
     Positioner: Symbol("Menu.Positioner"),
     Popup: Symbol("Menu.Popup"),
     Item: Symbol("Menu.Item"),
+    Group: Symbol("Menu.Group"),
+    CheckboxItem: Symbol("Menu.CheckboxItem"),
   };
   const moduleMocks = {"@base-ui/react/menu": {Menu: menuParts}};
   const fixture = createMainFixture({mockWorkbenchToolbar: false, moduleMocks});
@@ -296,7 +335,7 @@ test("toolbar UI exposes project actions, layout toggles, focus, and search", as
   assert.ok(triggers.some(value => value.props.render.props["data-toolbar-project-trigger"]), "project menu uses the shared Button trigger");
   assert.ok(triggers.some(value => value.props.render.props["data-toolbar-content-trigger"]), "content menu uses the shared IconButton trigger");
   const contentTrigger = triggers.find(value => value.props.render.props["data-toolbar-content-trigger"]);
-  assert.ok(contentTrigger.props.children, "content menu trigger retains its more icon");
+  assert.ok(contentTrigger.props.children, "layout switcher trigger displays an icon");
   assert.ok(positioners.every(value => value.props.collisionPadding === 8), "menu collision padding matches the shared menu spacing");
   assert.ok(items.every(value => value.props.nativeButton === true), "shared Button render targets are native menu buttons");
   const projectRoot = roots[0];
@@ -320,14 +359,16 @@ test("toolbar UI exposes project actions, layout toggles, focus, and search", as
   assert.ok(button("工程文件"), "navigation contents receive their own toolbar toggles");
   assert.ok(button("收起测试辅助内容"), "auxiliary contents receive their own toolbar toggles");
   assert.ok(button("专注模式"), "focus mode is owned by the toolbar");
-  assert.ok(triggers.some(value => value.props.render.props.label === "布局内容"), "the full layout directory remains available");
+  assert.ok(triggers.some(value => value.props.render.props.label === "布局内容"), "layouts without sidebar metadata still have a content menu");
   assert.ok(menuItem("返回欢迎页"));
   assert.ok(menuItem("设置"));
-  const contentFileItem = menuItem("隐藏工程文件");
+  const [contentFileItem] = collect(tree, value => value.type === menuParts.CheckboxItem && textContent(value) === "工程文件");
+  assert.equal(contentFileItem.props.checked, true, "the visible content starts checked");
+  assert.ok(contentFileItem.props.children[0].props.children, "contents without a registered icon get a fallback");
   assert.equal(contentFileItem.props.closeOnClick, false, "content visibility changes keep the menu open");
-  contentFileItem.props.onClick();
+  contentFileItem.props.onCheckedChange(false);
   assert.ok(!layout.getSnapshot().shownIds.includes("project-management.files"));
-  contentFileItem.props.onClick();
+  contentFileItem.props.onCheckedChange(true);
   assert.ok(layout.getSnapshot().shownIds.includes("project-management.files"));
   assert.equal(activeMenu?.id, "fixture-id.contents", "toggle actions do not release the open content menu");
 
@@ -346,7 +387,8 @@ test("toolbar UI exposes project actions, layout toggles, focus, and search", as
 
 test("toolbar stays visible but inert while a session model is still loading, then activates with the session", () => {
   const menuParts = {Root: Symbol("Menu.Root"), Trigger: Symbol("Menu.Trigger"), Portal: Symbol("Menu.Portal"),
-    Positioner: Symbol("Menu.Positioner"), Popup: Symbol("Menu.Popup"), Item: Symbol("Menu.Item")};
+    Positioner: Symbol("Menu.Positioner"), Popup: Symbol("Menu.Popup"), Item: Symbol("Menu.Item"),
+    Group: Symbol("Menu.Group"), CheckboxItem: Symbol("Menu.CheckboxItem")};
   const moduleMocks = {"@base-ui/react/menu": {Menu: menuParts}};
   const fixture = createMainFixture({mockWorkbenchToolbar: false, moduleMocks});
   moduleMocks["plugins/context-menu/ContextMenuProvider.tsx"] = {

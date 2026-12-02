@@ -5,6 +5,7 @@ import {bodyEditorContentIds, bodyEditorKey, type BodyEditorService} from "@lode
 import {layoutKey, type LayoutContent, type LayoutService} from "@lodestory/sdk/layout";
 import {workbenchKey, type WorkbenchService} from "@lodestory/sdk/workbench";
 import {i18nKey, type I18nService} from "@lodestory/sdk/i18n";
+import {Icon} from "@lodestory/ui";
 import {EditorStatusBar} from "./EditorStatusBar";
 import "./writing-status.css";
 
@@ -28,6 +29,7 @@ export function createWritingStatusPlugin(): Plugin {
         id: contentId,
         title: "写作状态",
         role: "status",
+        icon: <Icon name="checkCircle"/>,
         render: () => <WritingStatusContent workbench={workbench} documents={documents} bodyEditor={bodyEditor} layout={layout} i18n={i18n}/>,
       };
       removeContent = context.track(layout.registerContent(content));

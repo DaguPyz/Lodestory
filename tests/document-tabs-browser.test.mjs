@@ -63,15 +63,22 @@ test("tab context menus close the requested range and disable empty ranges", asy
 
   await createTabs();
   await openMenu(names[2]);
-  await page.getByRole("button", {name: "布局内容", exact: true}).click();
-  await page.getByRole("menuitem", {name: "隐藏正文编辑", exact: true}).click();
+  const layoutTrigger = page.getByRole("button", {name: "布局内容", exact: true});
+  const layoutMenu = page.getByRole("menu", {name: "布局内容", exact: true});
+  await layoutTrigger.click();
+  await item("自定义显示").click();
+  const bodyContent = layoutMenu.getByRole("menuitemcheckbox", {name: "正文编辑", exact: true});
+  await bodyContent.click();
   await assertTabs(names);
   assert.equal(await tab(names[3]).getAttribute("aria-current"), null);
   await page.getByRole("menu", {name: `${names[2]}页签操作`, exact: true}).waitFor({state: "detached"});
-  await page.getByRole("menuitem", {name: "显示正文编辑", exact: true}).click();
+  await layoutMenu.waitFor({state: "detached"});
+  await layoutTrigger.click();
+  await item("自定义显示").click();
+  await bodyContent.click();
   await assertTabs(names);
   assert.equal(await tab(names[3]).getAttribute("aria-current"), "page", "returning to the body restores the selected document");
-  await page.keyboard.press("Escape");
+  await layoutMenu.waitFor({state: "detached"});
 
   await openMenu(names[2]);
   assert.equal(await tab(names[3]).getAttribute("aria-current"), "page", "right-clicking a background tab preserves the active tab");

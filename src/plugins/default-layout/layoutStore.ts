@@ -16,7 +16,7 @@ export function createLayoutStore(commitRemoval: (remove: () => void) => void) {
   let navigationDocked = true;
   let auxiliaryDocked = true;
   let lastPanel: PanelRole = "navigation";
-  let snapshot: LayoutSnapshot = Object.freeze({contents: Object.freeze([]), shownIds: Object.freeze([])});
+  let snapshot: LayoutSnapshot = Object.freeze({contents: Object.freeze([]), shownIds: Object.freeze([]), sidebars: Object.freeze({})});
   let state: Readonly<{snapshot: LayoutSnapshot; navigationDocked: boolean; auxiliaryDocked: boolean}>
     = Object.freeze({snapshot, navigationDocked, auxiliaryDocked});
 
@@ -42,9 +42,12 @@ export function createLayoutStore(commitRemoval: (remove: () => void) => void) {
       if (entry.role === "auxiliary") return panelShown("auxiliary", auxiliaryDocked);
       return true;
     }).map(entry => entry.id) : [];
+    const left = selected.get("navigation");
+    const right = selected.get("auxiliary");
     const changed = contents.length !== snapshot.contents.length || contents.some((entry, i) => entry !== snapshot.contents[i])
-      || shownIds.length !== snapshot.shownIds.length || shownIds.some((id, i) => id !== snapshot.shownIds[i]);
-    if (changed) snapshot = Object.freeze({contents: Object.freeze(contents), shownIds: Object.freeze(shownIds)});
+      || shownIds.length !== snapshot.shownIds.length || shownIds.some((id, i) => id !== snapshot.shownIds[i])
+      || left !== snapshot.sidebars?.left || right !== snapshot.sidebars?.right;
+    if (changed) snapshot = Object.freeze({contents: Object.freeze(contents), shownIds: Object.freeze(shownIds), sidebars: Object.freeze({left, right})});
     if (!changed && state.navigationDocked === navigationDocked && state.auxiliaryDocked === auxiliaryDocked) return;
     state = Object.freeze({snapshot, navigationDocked, auxiliaryDocked});
     for (const listener of [...listeners]) {

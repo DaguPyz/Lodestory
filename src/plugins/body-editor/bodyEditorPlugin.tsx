@@ -8,6 +8,7 @@ import {shortcutsKey} from "@lodestory/sdk/shortcuts";
 import {bodyEditorDefaultEditorsConfig, bodyEditorKey, type EditorFormat} from "@lodestory/sdk/body-editor";
 import {configKey} from "@lodestory/sdk/config";
 import {uiKey} from "@lodestory/sdk/ui";
+import {Icon} from "@lodestory/ui";
 import {BodyEditorContentProvider} from "./BodyEditorContext";
 import {BodyEditor} from "./BodyEditorView";
 import {bodyEditorContentIds} from "./bodyEditorContentIds";
@@ -90,7 +91,8 @@ export function createBodyEditorPlugin(): Plugin {
         },
       }));
       const contents: LayoutContent[] = [
-        {id: bodyEditorContentIds.main, title: "正文编辑", role: "main", render: props => <BodyEditor {...props} i18n={i18n}/>},
+        {id: bodyEditorContentIds.main, title: "正文编辑", role: "main", icon: <Icon name="pencil"/>,
+          render: props => <BodyEditor {...props} i18n={i18n}/>},
       ];
       for (const content of contents) {
         removeContents.push(context.track(layout.registerContent({...content, render: props =>

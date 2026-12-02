@@ -9,6 +9,8 @@ test("plain text editor registers only TXT and loads its own component on demand
   }});
   const {bodyEditorKey} = fixture.requireSdk("@lodestory/sdk/body-editor");
   const {i18nKey} = fixture.requireSdk("@lodestory/sdk/i18n");
+  const {workbenchKey} = fixture.requireSdk("@lodestory/sdk/workbench");
+  const {projectStorageKey} = fixture.requireSdk("@lodestory/sdk/project-storage");
   const i18n = {};
   const {createPlainTextEditorPlugin} = fixture.loadModule("plugins/plain-text-editor/plainTextEditorPlugin.ts");
 
@@ -20,9 +22,14 @@ test("plain text editor registers only TXT and loads its own component on demand
   }};
   const plugin = createPlainTextEditorPlugin();
   assert.equal(plugin.id, "plain-text-editor");
-  assert.deepEqual(Array.from(plugin.requires), [bodyEditorKey, i18nKey]);
+  assert.deepEqual(Array.from(plugin.requires), [bodyEditorKey, i18nKey, workbenchKey, projectStorageKey]);
   plugin.activate({track: value => value, get(key) {
     if (key === i18nKey) return i18n;
+    if (key === workbenchKey) return {getSnapshot: () => ({session: null}), registerParticipant: value => {
+      assert.equal(value.id, "plain-text-editor");
+      return async () => { removed.push("participant"); };
+    }};
+    if (key === projectStorageKey) return {getFiles: () => null};
     assert.strictEqual(key, bodyEditorKey);
     return service;
   }});
@@ -39,7 +46,7 @@ test("plain text editor registers only TXT and loads its own component on demand
   assert.strictEqual(localized.props.i18n, i18n);
   assert.equal(localized.props.content, "sample");
 
-  plugin.deactivate();
-  plugin.deactivate();
-  assert.deepEqual(removed, ["plain-text"]);
+  await plugin.deactivate();
+  await plugin.deactivate();
+  assert.deepEqual(removed, ["plain-text", "participant"]);
 });

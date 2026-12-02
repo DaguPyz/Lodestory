@@ -20,6 +20,7 @@ function setup({rejectContentId, editorDefaults = {"plain-text": "plain-text"}} 
   const {configKey} = fixture.requireSdk("@lodestory/sdk/config");
   const {i18nKey} = fixture.requireSdk("@lodestory/sdk/i18n");
   const {workbenchKey} = fixture.requireSdk("@lodestory/sdk/workbench");
+  const {projectStorageKey} = fixture.requireSdk("@lodestory/sdk/project-storage");
   const {workbenchTabsKey} = fixture.requireSdk("@lodestory/sdk/workbench-tabs");
   const {shortcutsKey} = fixture.requireSdk("@lodestory/sdk/shortcuts");
   const {documentsKey, documentCreateRequested, documentRevealRequested} = fixture.requireSdk("@lodestory/sdk/documents");
@@ -47,6 +48,7 @@ function setup({rejectContentId, editorDefaults = {"plain-text": "plain-text"}} 
     getSnapshot() { return workbenchSnapshot; },
     subscribe(listener) { workbenchListeners.add(listener); return () => workbenchListeners.delete(listener); },
     registerParticipant(value) {
+      if (value.id !== "body-editor") return async () => {};
       participant = value;
       return async () => {
         for (const current of participations.splice(0).reverse()) await current?.dispose?.();
@@ -95,6 +97,7 @@ function setup({rejectContentId, editorDefaults = {"plain-text": "plain-text"}} 
       if (key === configKey) return config;
       if (key === i18nKey) return undefined;
       if (key === workbenchKey) return workbench;
+      if (key === projectStorageKey) return {getFiles: () => null};
       if (key === documentsKey) return documents;
       if (key === workbenchTabsKey) return {registerSource: () => Object.assign(() => {}, {open() {}, refresh() {}})};
       if (key === shortcutsKey) return {registerScope: () => () => {}};

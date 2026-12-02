@@ -7,7 +7,7 @@ import type {EditorDefinition, EditorFormat, EditorHandle, EditorProps} from "@l
 import {ContextMenuRegion, type MenuEntry} from "../context-menu";
 import {createEditorCallbackGuard, type EditorCallbackGuard} from "./editorCallbackGuard";
 
-export function Manuscript({t = sourceText, document, visible, active, readOnly = false, format, definition, connectSources, onChange, onSave, onEditorReady}: {
+export function Manuscript({t = sourceText, document, visible, active, readOnly = false, format, definition, connectSources, floatingLayer, onChange, onSave, onEditorReady}: {
   t?: Translate;
   document: OpenDocument;
   visible: boolean;
@@ -16,6 +16,7 @@ export function Manuscript({t = sourceText, document, visible, active, readOnly 
   format?: EditorFormat;
   definition?: Readonly<EditorDefinition>;
   connectSources?: (format: EditorFormat) => Pick<EditorProps, "completion" | "highlights">;
+  floatingLayer?: HTMLElement;
   onChange: (content: string) => void;
   onSave: () => unknown | Promise<unknown>;
   onEditorReady: (documentId: string, handle: EditorHandle | null) => void;
@@ -99,6 +100,7 @@ export function Manuscript({t = sourceText, document, visible, active, readOnly 
         </div>}
         {definition && format
           ? <EditorRuntime t={t} key={format + ":" + definition.id} definition={definition} documentId={document.id} format={format}
+              persistentId={document.persistentId} floatingLayer={floatingLayer}
               content={document.content} readOnly={readOnly || !visible} active={editorActive}
               {...sources} onChange={onChange} onReady={ready}/>
           : <p className="editor-document-feedback" role="status">
@@ -110,10 +112,12 @@ export function Manuscript({t = sourceText, document, visible, active, readOnly 
   );
 }
 
-function EditorRuntime({t, definition, documentId, format, content, readOnly, active, completion, highlights, onChange, onReady}: {
+function EditorRuntime({t, definition, documentId, persistentId, floatingLayer, format, content, readOnly, active, completion, highlights, onChange, onReady}: {
   t: Translate;
   definition: Readonly<EditorDefinition>;
   documentId: string;
+  persistentId?: string;
+  floatingLayer?: HTMLElement;
   format: EditorFormat;
   content: string;
   readOnly: boolean;
@@ -183,6 +187,8 @@ function EditorRuntime({t, definition, documentId, format, content, readOnly, ac
   if (!guard) return <p className="editor-document-feedback" role="status">{t("正在准备编辑器…")}</p>;
   const props: EditorProps = {
     documentId, format, content, readOnly, active, completion, highlights,
+    ...(persistentId ? {persistentId} : {}),
+    ...(floatingLayer ? {floatingLayer} : {}),
     onChange: guard.onChange,
     onReady: guard.onReady,
     onError: guard.onError,

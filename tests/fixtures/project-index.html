@@ -58,6 +58,7 @@
         let state = projects.get(projectPath);
         if (!state) {
           const files = new Map([["正文/已有章节.txt", encode("这是已有文稿。")], ["故事大纲.txt", encode("故事的大纲。")]]);
+          if (scenario === "asset-template-workspace-highlight-cards") files.set("故事大纲.txt", encode("\uFEFF林舟回到山门。\r\n"));
           if (scenario === "document-search") files.set("正文/已有章节.txt", encode("标题\n第一行 强调词 和 链接词。\n第二行内容。\n列表甲 列表乙。左 右 表格词 其他"));
           state = {files, directories: new Set(["", "正文", "资料"]), calls: []};
           if (scenario?.startsWith("asset-template-workspace")) {

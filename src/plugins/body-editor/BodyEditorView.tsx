@@ -7,7 +7,7 @@ import {getEditorFormat} from "./bodyEditorRegistry";
 import {BodyEditorInteractions, useBodyEditorContext} from "./BodyEditorContext";
 import {EmptyDocument, Manuscript} from "./Manuscript";
 
-export function BodyEditor({active, i18n}: {active: boolean; i18n?: I18nService}) {
+export function BodyEditor({active, i18n, floatingLayer}: {active: boolean; i18n?: I18nService; floatingLayer?: HTMLElement}) {
   const t = useTranslation(i18n);
   const editor = useBodyEditorContext();
   const {workspace} = editor;
@@ -122,7 +122,7 @@ export function BodyEditor({active, i18n}: {active: boolean; i18n?: I18nService}
         const format = getEditorFormat(document.fileName);
         const definition = format ? editor.resolveEditor(format) : undefined;
         return <Manuscript t={t} key={document.id} document={document}
-          visible={visible} active={documentActive}
+          visible={visible} active={documentActive} floatingLayer={floatingLayer}
           readOnly={disabled || workspace.blocked || !visible || workspace.deletingPath === document.path}
           format={format} definition={definition} onEditorReady={onEditorReady} connectSources={editor.connectSources}
           onChange={content => {

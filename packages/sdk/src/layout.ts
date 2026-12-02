@@ -6,7 +6,11 @@ import type { PluginContribution } from "./Plugin.js";
 export type LayoutRole = "main" | "tabs" | "navigation" | "auxiliary" | "actions" | "status";
 
 /** 内容收到的交互状态；隐藏或工作台不在前台时为 false，应暂停快捷键等交互。 */
-export type LayoutContentContext = { readonly active: boolean };
+export type LayoutContentContext = {
+  readonly active: boolean;
+  /** Optional workbench-sized portal target above ordinary chrome and below menus and dialogs. */
+  readonly floatingLayer?: HTMLElement;
+};
 
 /** 功能插件登记的内容描述；业务数据通过功能自身的服务或 Context 取得。 */
 export type LayoutContent = {

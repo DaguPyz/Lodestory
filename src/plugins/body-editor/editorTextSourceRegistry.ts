@@ -1,7 +1,7 @@
 import type {EditorFormat, EditorTextSource} from "@lodestory/sdk/body-editor";
 
-export function createEditorTextSourceRegistry<Result>() {
-  type Source = {service: EditorTextSource<Result>; revision: number; unsubscribe: () => void};
+export function createEditorTextSourceRegistry<Result, Service extends EditorTextSource<Result> = EditorTextSource<Result>>() {
+  type Source = {service: Service; revision: number; unsubscribe: () => void};
   const sources = new Map<string, Source>();
   const listeners = new Map<string, Set<() => void>>();
   let disposed = false;
@@ -17,7 +17,8 @@ export function createEditorTextSourceRegistry<Result>() {
   }
 
   return {
-    register(sessionId: string, format: EditorFormat, service: EditorTextSource<Result>) {
+    getSource: (sessionId: string, format: EditorFormat) => sources.get(key(sessionId, format))?.service,
+    register(sessionId: string, format: EditorFormat, service: Service) {
       const id = key(sessionId, format);
       if (disposed || sources.has(id)) throw new Error("Editor text source cannot be registered.");
       const source = {service, revision: 0, unsubscribe: () => {}};

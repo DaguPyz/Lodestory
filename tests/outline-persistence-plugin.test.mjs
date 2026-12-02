@@ -267,6 +267,8 @@ test("outline persists only list fields through shared project bytes and reads t
   assert.equal(new TextDecoder().decode(new Uint8Array(storedBody.bytes)), "正文与存储共享的内容", "document edits update the same storage-owned byte buffer");
   assert.equal(await workspace.save(documentId), true);
   assert.equal(new TextDecoder().decode(new Uint8Array(disk.get(keyOf(project.path, "第一章.txt")))), "正文与存储共享的内容");
+  await flushStartup();
+  assert.ok(workspace.getSnapshot().documents[0].persistentId);
   const documentSnapshot = workspace.getSnapshot();
   const firstModel = model();
   assert.equal(firstModel.getSnapshot().loaded, true);

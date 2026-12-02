@@ -1,14 +1,17 @@
 import type {I18nService} from "@lodestory/sdk/i18n";
 import {useTranslation} from "../../utils/useTranslation";
-import {useEffect, useLayoutEffect, useRef, useState} from "react";
+import {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from "react";
+import {createPortal} from "react-dom";
+import {Button} from "@lodestory/ui";
 import type {EditorProps} from "@lodestory/sdk/body-editor";
-import {createPlainTextDriver, type HighlightInspection, type PlainTextDriver, type SearchRequest} from "./plainTextDriver";
+import {createPlainTextDriver, type PlainTextDriver, type SearchRequest} from "./plainTextDriver";
+import {createHighlightCardStore, type HighlightCardStore} from "./highlightCardStore";
 import {PlainTextHighlightCard} from "./PlainTextHighlightCard";
 import {PlainTextSearchBar} from "./PlainTextSearchBar";
 import "./plain-text-editor.css";
 
 /** One document owns one input, viewport, text model and undo stack. */
-export default function PlainTextEditor(props: EditorProps & {i18n?: I18nService}) {
+export default function PlainTextEditor(props: EditorProps & {i18n?: I18nService; cardStore?: HighlightCardStore}) {
   const t = useTranslation(props.i18n);
   const translator = useRef(t);
   translator.current = t;
@@ -19,8 +22,15 @@ export default function PlainTextEditor(props: EditorProps & {i18n?: I18nService
   const accepted = useRef(props.content);
   const observedProp = useRef(props.content);
   const [search, setSearch] = useState<SearchRequest>();
-  const [cards, setCards] = useState<HighlightInspection[]>([]);
-  const [frontCard, setFrontCard] = useState<string>();
+  const [localCards] = useState(() => createHighlightCardStore());
+  const cardStore = props.cardStore ?? localCards;
+  const documentKey = cardStore.key(props.documentId, props.persistentId);
+  const cards = useSyncExternalStore(cardStore.subscribe, () => cardStore.get(documentKey));
+  const cardError = useSyncExternalStore(cardStore.subscribe, cardStore.getError);
+
+  useLayoutEffect(() => {
+    if (props.persistentId) cardStore.assign(props.documentId, props.persistentId);
+  }, [cardStore, props.documentId, props.persistentId]);
 
   useLayoutEffect(() => {
     const instance = driver.current;
@@ -61,9 +71,9 @@ export default function PlainTextEditor(props: EditorProps & {i18n?: I18nService
         onOpenSearch(request) { if (alive && current.current.active) setSearch(request); },
         onInspect(inspection) {
           if (!alive || !current.current.active) return;
-          const key = inspection.preview.key;
-          setCards(open => open.some(item => item.preview.key === key) ? open : [...open, inspection]);
-          setFrontCard(key);
+          const state = current.current;
+          const store = state.cardStore ?? localCards;
+          store.open(store.key(state.documentId, state.persistentId), inspection);
         },
       });
       driver.current = instance;
@@ -103,13 +113,24 @@ export default function PlainTextEditor(props: EditorProps & {i18n?: I18nService
       current.current.onReady(null);
       instance?.destroy();
     };
-  }, [props.documentId, props.format]);
+  }, [localCards, props.documentId, props.format]);
 
   function closeSearch() {
     setSearch(undefined);
     driver.current?.clearSearchMatch();
     if (props.active) driver.current?.focus();
   }
+
+  const cardLayer = props.active && cards.length > 0 ?
+    <div className="plain-text-highlight-cards">
+      {cards.map(data => <PlainTextHighlightCard t={t} key={data.key} data={data} highlights={props.highlights}
+        front={cards[cards.length - 1].key === data.key}
+        onRaise={() => cardStore.raise(documentKey, data.key)}
+        onMove={position => cardStore.move(documentKey, data.key, position)} onClose={() => {
+          cardStore.close(documentKey, data.key);
+          driver.current?.focus();
+        }} />)}
+    </div> : null;
 
   return <div className="plain-text-editor" data-document-id={props.documentId} onKeyDown={event => {
     if (search && event.key === "Escape" && !event.defaultPrevented
@@ -118,19 +139,14 @@ export default function PlainTextEditor(props: EditorProps & {i18n?: I18nService
       closeSearch();
     }
   }}>
+    {props.active && props.persistentId && cardError && <div className="plain-text-card-error" role="alert">
+      <span>{t("无法保存或恢复卡片位置。")} {cardError}</span>
+      <Button variant="ghost" onClick={() => void cardStore.load()}>{t("重试")}</Button>
+    </div>}
     <PlainTextSearchBar t={t} request={search} driver={driver} readOnly={props.readOnly || !props.active} onClose={closeSearch} />
     <div className="plain-text-work-area">
       <div className="plain-text-document" ref={mount} />
-      <div className="plain-text-highlight-cards" hidden={!props.active}>
-        {cards.map(inspection => {
-          const key = inspection.preview.key;
-          return <PlainTextHighlightCard t={t} key={key} inspection={inspection} active={props.active} front={frontCard === key}
-            onRaise={() => setFrontCard(key)} onClose={restoreFocus => {
-              setCards(open => open.filter(item => item.preview.key !== key));
-              if (restoreFocus && props.active) driver.current?.focus();
-            }} />;
-        })}
-      </div>
+      {cardLayer && (props.floatingLayer ? createPortal(cardLayer, props.floatingLayer) : cardLayer)}
     </div>
   </div>;
 }

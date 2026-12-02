@@ -9,6 +9,8 @@ export type OpenDocument = Readonly<{
   id: string;
   /** Identifies this opening of the document even if its path changes. */
   openId?: string;
+  /** Canonical lowercase project-scoped UUID for durable references, available once assigned and saved. */
+  persistentId?: string;
   path: string;
   fileName: string;
   content: string;

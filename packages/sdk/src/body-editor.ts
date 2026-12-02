@@ -66,6 +66,8 @@ export type EditorHighlightInfo = Readonly<{
 /** Optional read-only information attached to a highlight. All occurrences of the same target share a key. */
 export type EditorHighlightPreview = Readonly<{
     key: string;
+    /** Stable target IDs when this preview can be restored by its source in a later session. */
+    targetIds?: readonly string[];
     /** A stable snapshot until the data changes. Empty when the target or source is withdrawn. */
     getSnapshot(): readonly EditorHighlightInfo[];
     subscribe(listener: () => void): () => void;
@@ -77,11 +79,17 @@ export type EditorHighlight = Readonly<{from: number; to: number; color?: string
 /** Accepts the visible document excerpt with surrounding context. Return sorted, disjoint ranges.
  * Color is #RRGGBB, or omitted to use the editor's theme accent.
  */
-export type EditorHighlights = EditorTextSource<EditorHighlight>;
+export type EditorHighlights = EditorTextSource<EditorHighlight> & Readonly<{
+    /** Restore live preview data by target IDs without querying a text excerpt. */
+    restorePreview?(targetIds: readonly string[]): EditorHighlightPreview | undefined;
+}>;
 
 /** 正文编辑器宿主传给格式实现的文档内容与交互状态。 */
 export type EditorProps = Readonly<{
     documentId: string;
+    persistentId?: string;
+    /** An optional workbench-sized portal target. The editor controls visibility with active. */
+    floatingLayer?: HTMLElement;
     format: EditorFormat;
     /** 完整、可持久化的文档内容字符串。 */
     content: string;

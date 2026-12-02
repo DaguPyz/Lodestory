@@ -14,8 +14,8 @@ import {
 import {NavigationResizer} from "./NavigationResizer";
 import "./layout.css";
 
-function Content({entry, active}: {entry: LayoutContent; active: boolean}) {
-  return entry.render({active});
+function Content({entry, active, floatingLayer}: {entry: LayoutContent; active: boolean; floatingLayer?: HTMLElement}) {
+  return entry.render({active, ...(floatingLayer ? {floatingLayer} : {})});
 }
 
 type PanelRole = "navigation" | "auxiliary";
@@ -217,6 +217,7 @@ export function DefaultLayout({store, widths, active, ErrorBoundary, i18n}: Layo
   const rail = useRef<HTMLElement>(null);
   const auxiliary = useRef<HTMLElement>(null);
   const probe = useRef<HTMLDivElement>(null);
+  const [floatingLayer, setFloatingLayer] = useState<HTMLDivElement | null>(null);
   const {snapshot, navigationDocked, auxiliaryDocked} = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const {t} = useSyncExternalStore(i18n.subscribe, i18n.getSnapshot, i18n.getSnapshot);
   const contents = (role: LayoutRole) => snapshot.contents.filter(entry => entry.role === role);
@@ -250,7 +251,8 @@ export function DefaultLayout({store, widths, active, ErrorBoundary, i18n}: Layo
   function renderContent(entry: LayoutContent) {
     return <section key={entry.id} id={regionId(entry.id)} className="layout-content"
       data-content-id={entry.id} hidden={!shown(entry.id)} aria-label={t(entry.title)} tabIndex={-1}>
-      <ErrorBoundary><Content entry={entry} active={active && shown(entry.id)}/></ErrorBoundary>
+      <ErrorBoundary><Content entry={entry} active={active && shown(entry.id)}
+        floatingLayer={floatingLayer ?? undefined}/></ErrorBoundary>
     </section>;
   }
 
@@ -286,5 +288,6 @@ export function DefaultLayout({store, widths, active, ErrorBoundary, i18n}: Layo
     <footer className="layout-status" hidden={!hasShown("status")} aria-label={t("工作区状态")}>
       {contents("status").map(renderContent)}
     </footer>
+    <div className="layout-floating-layer" ref={setFloatingLayer} hidden={!active}/>
   </div>;
 }

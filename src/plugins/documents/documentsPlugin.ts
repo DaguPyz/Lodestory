@@ -5,6 +5,7 @@ import {workbenchKey} from "@lodestory/sdk/workbench";
 import {shortcutsKey, shortcutCommandIds, shortcutScopeIds} from "@lodestory/sdk/shortcuts";
 import {createDocumentWorkspace} from "./createDocumentWorkspace";
 import {createDocumentFiles} from "./documentFiles";
+import {createDocumentIdentityIndex} from "./documentIdentityIndex";
 
 type ManagedSession = {
   workspace: ReturnType<typeof createDocumentWorkspace>;
@@ -58,6 +59,7 @@ export function createDocumentsPlugin(): Plugin {
           const files = createDocumentFiles(projectFiles);
           let managed!: ManagedSession;
           const workspace = createDocumentWorkspace(files, {
+            identities: createDocumentIdentityIndex(projectFiles),
             canMutate: () => {
               const state = workbench.getSnapshot();
               return alive && !managed?.disposed && !managed?.leaving && !state.busy && state.session?.id === session.id;

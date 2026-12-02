@@ -1,4 +1,4 @@
-import type {BodyEditorService, EditorCompletionCandidate, EditorDefinition, EditorFormat, EditorHighlight, EditorSearchTarget} from "@lodestory/sdk/body-editor";
+import type {BodyEditorService, EditorCompletionCandidate, EditorDefinition, EditorFormat, EditorHighlight, EditorHighlights, EditorSearchTarget} from "@lodestory/sdk/body-editor";
 import {createEditorTextSourceRegistry} from "./editorTextSourceRegistry";
 
 type EditorModule = Awaited<ReturnType<EditorDefinition["load"]>>;
@@ -27,7 +27,7 @@ export function createBodyEditorRegistry(
   }
   const entries = new Map<string, Entry>();
   const completions = createEditorTextSourceRegistry<EditorCompletionCandidate>();
-  const highlights = createEditorTextSourceRegistry<EditorHighlight>();
+  const highlights = createEditorTextSourceRegistry<EditorHighlight, EditorHighlights>();
   const listeners = new Set<() => void>();
   let started = false;
   let alive = true;
@@ -161,7 +161,13 @@ export function createBodyEditorRegistry(
   return {
     service,
     connectCompletion: completions.connect,
-    connectHighlights: highlights.connect,
+    connectHighlights(sessionId: string, format: EditorFormat): EditorHighlights {
+      return {...highlights.connect(sessionId, format),
+        restorePreview(ids) {
+          try { return highlights.getSource(sessionId, format)?.restorePreview?.(ids); }
+          catch { return undefined; }
+        }};
+    },
     start() {
       checkActive();
       started = true;

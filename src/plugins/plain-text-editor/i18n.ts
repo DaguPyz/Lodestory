@@ -5,6 +5,8 @@ export default {
     "纯文本正文": "Plain text manuscript",
     "纯文本编辑器仅支持 TXT 文档。": "The plain text editor supports TXT documents only.",
     "纯文本编辑器已关闭。": "The plain text editor has closed.",
+    "无法保存或恢复卡片位置。": "Could not save or restore card positions.",
+    "重试": "Retry",
     "显示补全": "Show completions",
     "区分大小写": "Match case",
     "正则表达式": "Regular expression",

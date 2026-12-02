@@ -1,25 +1,35 @@
 import type {Translate} from "@lodestory/sdk/i18n";
-import {useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore} from "react";
+import type {EditorHighlightInfo, EditorHighlights} from "@lodestory/sdk/body-editor";
+import {useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent} from "react";
 import {Icon, IconButton, Select} from "@lodestory/ui";
 import {createDialogDragController} from "@lodestory/ui/pointer-drag";
-import type {HighlightInspection} from "./plainTextDriver";
+import type {HighlightCard, Point} from "./highlightCardStore";
 
-type Point = {x: number; y: number};
 const keyboardMoves: Partial<Record<string, Point>> = {
   ArrowLeft: {x: -1, y: 0}, ArrowRight: {x: 1, y: 0}, ArrowUp: {x: 0, y: -1}, ArrowDown: {x: 0, y: 1},
 };
 const inset = 8;
+const empty: readonly EditorHighlightInfo[] = [];
+const noEntries = () => empty;
+const noSubscription = () => () => {};
+const unavailable = () => false;
 
-export function PlainTextHighlightCard({t, inspection, active, front, onRaise, onClose}: {
+export function PlainTextHighlightCard({t, data, highlights, front, onRaise, onMove, onClose}: {
   t: Translate;
-  inspection: HighlightInspection;
-  active: boolean;
+  data: HighlightCard;
+  highlights?: EditorHighlights;
   front: boolean;
   onRaise(): void;
-  onClose(restoreFocus: boolean): void;
+  onMove(point: Point): void;
+  onClose(): void;
 }) {
-  const {anchor, preview} = inspection;
-  const entries = useSyncExternalStore(preview.subscribe, preview.getSnapshot);
+  const {assetIds, inspection} = data;
+  const sourceAvailable = useSyncExternalStore(highlights?.subscribe ?? noSubscription, highlights?.isAvailable ?? unavailable);
+  const preview = useMemo(() => sourceAvailable
+    ? (assetIds && highlights?.restorePreview?.(assetIds)) ?? inspection?.preview : undefined,
+  [sourceAvailable, highlights, assetIds, inspection]);
+  const entries = useSyncExternalStore(preview?.subscribe ?? noSubscription, preview?.getSnapshot ?? noEntries);
+  const anchor = inspection?.anchor;
   const [selected, setSelected] = useState<string>();
   const [expanded, setExpanded] = useState(false);
   const entry = entries.find(value => value.id === selected) ?? entries[0];
@@ -29,52 +39,79 @@ export function PlainTextHighlightCard({t, inspection, active, front, onRaise, o
   const detailsId = useId();
   const card = useRef<HTMLElement>(null);
   const header = useRef<HTMLDivElement>(null);
-  const position = useRef<Point | undefined>(undefined);
+  const placement = useRef({position: data.position, onMove});
+  placement.current = {position: data.position, onMove};
   const movement = useRef<{
     drag: ReturnType<typeof createDialogDragController>;
+    pointerDown(event: PointerEvent<HTMLDivElement>): void;
+    pointerUp(event: PointerEvent<HTMLDivElement>): void;
     moveBy(x: number, y: number): void;
     reset(): void;
   } | undefined>(undefined);
-
-  useEffect(() => {
-    if (!available) onClose(false);
-  }, [available, onClose]);
 
   useLayoutEffect(() => {
     const panel = card.current;
     const handle = header.current;
     const layer = panel?.parentElement;
-    if (!active || !available || !panel || !handle || !layer) return;
+    if (!available || !panel || !handle || !layer) return;
 
-    const constrain = ({x, y}: Point) => ({
-      x: Math.max(inset, Math.min(x, layer.clientWidth - panel.offsetWidth - inset)),
-      y: Math.max(inset, Math.min(y, layer.clientHeight - panel.offsetHeight - inset)),
-    });
-    const place = (point: Point) => {
-      position.current = point;
-      panel.style.left = `${point.x}px`;
-      panel.style.top = `${point.y}px`;
+    const constrain = ({x, y}: Point) => {
+      const bounds = layer.getBoundingClientRect();
+      const size = panel.getBoundingClientRect();
+      return {
+        x: Math.max(bounds.left + inset, Math.min(x, bounds.right - size.width - inset)),
+        y: Math.max(bounds.top + inset, Math.min(y, bounds.bottom - size.height - inset)),
+      };
     };
     const initialPosition = () => {
       const bounds = layer.getBoundingClientRect();
-      const below = anchor.bottom - bounds.top + inset;
-      const above = anchor.top - bounds.top - panel.offsetHeight - inset;
-      return {x: anchor.left - bounds.left,
-        y: below + panel.offsetHeight + inset > layer.clientHeight && above >= inset ? above : below};
+      if (!anchor) return preferredAtOpen ?? {x: bounds.left + inset, y: bounds.top + inset};
+      const height = panel.getBoundingClientRect().height;
+      const below = anchor.bottom + inset;
+      const above = anchor.top - height - inset;
+      return {x: anchor.left, y: below + height + inset > bounds.bottom && above >= bounds.top + inset ? above : below};
     };
+    const preferredAtOpen = placement.current.position;
+    let preferred = preferredAtOpen ?? initialPosition();
+    let displayed = preferred;
+    const place = (point: Point) => {
+      displayed = point;
+      const bounds = layer.getBoundingClientRect();
+      const scale = layer.clientWidth && bounds.width ? bounds.width / layer.clientWidth : 1;
+      panel.style.left = `${(point.x - bounds.left) / scale}px`;
+      panel.style.top = `${(point.y - bounds.top) / scale}px`;
+    };
+    const commit = () => {
+      preferred = displayed;
+      placement.current.onMove(preferred);
+    };
+    let moved = false;
+    const drag = createDialogDragController({target: handle, getPosition: () => displayed,
+      constrain, setPosition: place, onDraggingChange: dragging => {
+        if (dragging) moved = true;
+        panel.toggleAttribute("data-dragging", dragging);
+      }});
     const fit = () => {
-      if (layer.clientWidth && layer.clientHeight) place(constrain(position.current ?? initialPosition()));
+      if (layer.clientWidth && layer.clientHeight) place(constrain(drag.isActive() ? displayed : preferred));
     };
     fit();
-    const drag = createDialogDragController({target: handle, getPosition: () => position.current ?? initialPosition(),
-      constrain, setPosition: place, onDraggingChange: dragging => { panel.toggleAttribute("data-dragging", dragging); }});
+    if (!preferredAtOpen && layer.clientWidth && layer.clientHeight) commit();
     movement.current = {
       drag,
-      moveBy(x, y) {
-        const current = position.current ?? initialPosition();
-        place(constrain({x: current.x + x, y: current.y + y}));
+      pointerDown(event) {
+        if (!drag.isActive()) moved = false;
+        drag.pointerDown(event);
       },
-      reset() { place(constrain(initialPosition())); },
+      pointerUp(event) {
+        const captured = drag.isActive();
+        drag.pointerUp(event);
+        if (captured && !drag.isActive() && moved) commit();
+      },
+      moveBy(x, y) {
+        place(constrain({x: displayed.x + x, y: displayed.y + y}));
+        commit();
+      },
+      reset() { place(constrain(initialPosition())); commit(); },
     };
     const observer = new ResizeObserver(fit);
     observer.observe(layer);
@@ -88,7 +125,7 @@ export function PlainTextHighlightCard({t, inspection, active, front, onRaise, o
       panel.removeAttribute("data-dragging");
       movement.current = undefined;
     };
-  }, [active, anchor, available]);
+  }, [anchor, available]);
 
   if (!entry) return null;
   const summary = entry.description?.trim()
@@ -98,7 +135,7 @@ export function PlainTextHighlightCard({t, inspection, active, front, onRaise, o
       if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
       event.preventDefault();
       event.stopPropagation();
-      if (!movement.current?.drag.cancel()) onClose(true);
+      if (!movement.current?.drag.cancel()) onClose();
     }}>
     <header>
       <div className="plain-text-highlight-card-handle" ref={header} tabIndex={0} role="group"
@@ -106,10 +143,10 @@ export function PlainTextHighlightCard({t, inspection, active, front, onRaise, o
         onPointerDown={event => {
           if (event.button !== 0) return;
           event.currentTarget.focus({preventScroll: true});
-          movement.current?.drag.pointerDown(event);
+          movement.current?.pointerDown(event);
         }}
         onPointerMove={event => movement.current?.drag.pointerMove(event)}
-        onPointerUp={event => movement.current?.drag.pointerUp(event)}
+        onPointerUp={event => movement.current?.pointerUp(event)}
         onPointerCancel={event => movement.current?.drag.pointerCancel(event)}
         onLostPointerCapture={event => movement.current?.drag.lostPointerCapture(event)}
         onKeyDown={event => {
@@ -131,7 +168,7 @@ export function PlainTextHighlightCard({t, inspection, active, front, onRaise, o
         onClick={() => setExpanded(value => !value)}>
         <Icon name={expanded ? "chevronUp" : "chevronDown"} size="small" />
       </IconButton>
-      <IconButton label={t("关闭卡片 {title}", {values: {title: entry.title}})} onClick={() => onClose(true)}><Icon name="close" size="small" /></IconButton>
+      <IconButton label={t("关闭卡片 {title}", {values: {title: entry.title}})} onClick={onClose}><Icon name="close" size="small" /></IconButton>
     </header>
     {!expanded && summary && <div className="plain-text-highlight-card-body" role="region" aria-label={t("资产简介")} tabIndex={0}>
       {summary}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {existsSync} from "node:fs";
-import {mkdtemp, readFile, rm} from "node:fs/promises";
+import {mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
 import {spawn} from "node:child_process";
 import {tmpdir} from "node:os";
 import path from "node:path";
@@ -407,6 +407,8 @@ test("self-built plain-text editor keeps a huge source editable with a bounded v
         "reverse selection copies the same complete interval");
 
       await fixture("setProps", {content: "\uFEFFx"});
+      await waitFor(() => fixture("snapshot").then(state => state.modelMatchesHost && state.modelLength === 2),
+        "The Shift-Tab sample did not load.");
       await fixture("focusAt", 0);
       const beforeShiftTab = await fixture("snapshot");
       await shortcut("Tab", "Tab", 9, 8);
@@ -853,7 +855,7 @@ test("self-built plain-text editor keeps a huge source editable with a bounded v
       await waitFor(() => assetPoint("林川").then(value => !value), "The original asset did not scroll out of the virtual rows.");
       assert.deepEqual(await rect(cards), placed, "scrolling the manuscript keeps the card in place");
       await fixture("setProps", {active: false});
-      await waitFor(() => rect(cards).then(box => box.width === 0), "Deactivating the document did not hide the card.");
+      await waitFor(() => count().then(value => value === 0), "Deactivating the document did not hide the card.");
       await fixture("setProps", {active: true});
       await waitFor(() => rect(cards).then(box => box.x === placed.x), "Reactivating the document did not restore the card position.");
       await fixture("focusAt", 0);
@@ -923,6 +925,75 @@ test("self-built plain-text editor keeps a huge source editable with a bounded v
       const state = await fixture("snapshot");
       assert.equal(state.handleAvailable, false, "the host handle clears during unmount");
       assert.equal(state.renderedLines, 0, "virtual line nodes are removed during unmount");
+    });
+
+    await t.test("workbench cards cross into the file tree and restore on tab and project reopen", async () => {
+      const rootUrl = `http://127.0.0.1:${address.port}/tests/fixtures/project-index.html`;
+      await cdp("Page.navigate", {url: `${rootUrl}?scenario=asset-template-workspace-highlight-cards`});
+      const card = ".layout-floating-layer .plain-text-highlight-card";
+      const project = 'button[aria-label="打开项目 测试故事"]';
+      const file = '.file-tree button[title="故事大纲.txt"]';
+      const rect = selector => evaluate(`document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect().toJSON()`);
+      const activate = selector => waitFor(() => evaluate(`(() => {
+        const element = document.querySelector(${JSON.stringify(selector)});
+        if (!element || element.disabled || element.closest('[inert]') || !element.getClientRects().length) return false;
+        element.click();
+        return true;
+      })()`), `Could not activate ${selector}.`, 10000, browserDiagnostics);
+      const readJson = path => evaluate(`window.__projectFixture?.readJson(${JSON.stringify(path)})`);
+      const indexPath = ".lodestory/documents/index.json";
+      const cardPath = ".lodestory/plain-text-editor/highlight-cards.json";
+      await activate(project);
+      await activate(file);
+      const index = await waitFor(() => readJson(indexPath), "Opening the legacy file did not save a document ID.");
+      const [documentId] = Object.keys(index.documents);
+      assert.equal(index.documents[documentId], "故事大纲.txt");
+      const term = await waitFor(() => rect('.plain-text-viewport [data-inspectable]'), "The asset name was not highlighted.");
+      await mouse("mousePressed", term.x + term.width / 2, term.y + term.height / 2, "left", 1, commandModifier);
+      await mouse("mouseReleased", term.x + term.width / 2, term.y + term.height / 2, "left", 0, commandModifier);
+      const opened = await waitFor(() => rect(card), "The asset was not rendered in the workbench layer.");
+      const handle = await rect(`${card} [role="group"]`);
+      const start = {x: handle.x + 15, y: handle.y + handle.height / 2};
+      const end = {x: start.x + 24 - opened.x, y: start.y + 280 - opened.y};
+      await mouse("mousePressed", start.x, start.y, "left", 1);
+      await mouse("mouseMoved", end.x, end.y, "left", 1);
+      await mouse("mouseReleased", end.x, end.y, "left", 0);
+      const dragged = await rect(card);
+      assert.equal(dragged.x, 24);
+      assert.equal(dragged.y, 280);
+      assert.ok(dragged.x < (await rect(".plain-text-work-area")).left);
+      await waitFor(async () => (await readJson(cardPath))?.documents[documentId]?.[0]?.x === dragged.x,
+        "The drag did not save the workbench coordinates.");
+      if (process.env.LODESTORY_UI_SCREENSHOTS) {
+        const screenshot = await cdp("Page.captureScreenshot", {format: "png"});
+        await writeFile(path.join(process.env.LODESTORY_UI_SCREENSHOTS, "highlight-card-workbench.png"), Buffer.from(screenshot.data, "base64"));
+      }
+
+      await activate('button[aria-label="关闭 故事大纲.txt"]');
+      await waitFor(async () => !await rect(card), "The card remained visible after closing the document.");
+      await activate(file);
+      assert.deepEqual(await waitFor(() => rect(card), "Reopening the file did not restore its card."), dragged);
+
+      await activate("[data-toolbar-project-trigger]");
+      const returnButton = await waitFor(() => evaluate(`(() => {
+        const item = [...document.querySelectorAll('[role="menuitem"]')].find(node => node.textContent.trim() === '返回欢迎页');
+        if (!item) return false;
+        item.click();
+        return true;
+      })()`), "Could not return to the welcome page.");
+      assert.equal(returnButton, true);
+      await activate(project);
+      await activate(file);
+      assert.deepEqual(await waitFor(() => rect(card), "A new workbench session did not reload the card."), dragged);
+
+      await cdp("Emulation.setDeviceMetricsOverride", {width: 560, height: 320, deviceScaleFactor: 1, mobile: false});
+      await waitFor(async () => (await rect(card))?.bottom <= 312, "The card became unreachable in a smaller window.");
+      assert.equal((await readJson(cardPath)).documents[documentId][0].y, dragged.y, "fitting the window keeps the saved position");
+      await cdp("Emulation.setDeviceMetricsOverride", {width: 1280, height: 900, deviceScaleFactor: 1, mobile: false});
+      await waitFor(async () => (await rect(card))?.y === dragged.y, "Regrowing the workbench did not restore the position.");
+
+      await activate(`${card} button[aria-label="关闭卡片 林舟"]`);
+      await waitFor(async () => !(await readJson(cardPath))?.documents[documentId], "Closing the card did not remove its recovery record.");
     });
 
     assert.deepEqual(pageErrors, [], "the browser reports no editor exceptions");

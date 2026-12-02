@@ -121,6 +121,7 @@ export function createAssetCompletionSource(catalog: AssetCatalog): EditorComple
     let info = emptyPreview;
     return {
       key: ids.join(","),
+      targetIds: Object.freeze([...ids]),
       subscribe(listener) {
         if (!alive) return () => {};
         const unsubscribeDetails = details?.subscribe(listener);
@@ -170,6 +171,7 @@ export function createAssetCompletionSource(catalog: AssetCatalog): EditorComple
     highlights: {
       isAvailable: available, subscribe,
       query: (text, signal) => request("highlight", text, signal, reply => reply.kind === "highlights" ? attachPreviews(reply.highlights) : []),
+      restorePreview: ids => alive && ids.length ? createPreview(ids) : undefined,
     },
     dispose,
   };

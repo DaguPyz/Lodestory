@@ -83,6 +83,16 @@
   overflow: hidden;
   pointer-events: none;
 }
+.plain-text-card-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-2) var(--ui-space-5);
+  color: var(--ui-text-primary);
+  background: var(--ui-surface-panel);
+  font: var(--ui-font-size-label)/var(--ui-line-height-label) var(--ui-font-interface);
+}
 .plain-text-highlight-card {
   position: absolute;
   display: flex;

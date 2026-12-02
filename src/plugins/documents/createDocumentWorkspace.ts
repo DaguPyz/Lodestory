@@ -1,7 +1,9 @@
 import type {DocumentSnapshot, DocumentWorkspace, OpenDocument} from "@lodestory/sdk/documents";
 import type {DocumentTextFile, DocumentTextFiles} from "./documentFiles";
+import type {createDocumentIdentityIndex} from "./documentIdentityIndex";
 
 type Options = {
+    identities?: ReturnType<typeof createDocumentIdentityIndex>;
     canMutate?: () => boolean;
     onReveal?: (documentId: string) => void;
 };
@@ -42,7 +44,8 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
         blocked: !canMutate() || files.getSnapshot().blocked, error: null,
     });
 
-    const currentError = () => localError;
+    const identities = options.identities;
+    const currentError = () => localError ?? identities?.error ?? null;
     const operationError = (cause: unknown) => errorMessage(cause);
 
     function blocked() {
@@ -72,9 +75,12 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
         const id = encodeURIComponent(file.path);
         const previous = cached.get(id);
         const content = pendingContentRecovery.get(file.path) ?? file.content;
-        if (previous?.file === file && previous.document.content === content) return previous.document;
+        const persistentId = identities?.get(file.path);
+        if (previous?.file === file && previous.document.content === content
+            && previous.document.persistentId === persistentId) return previous.document;
         const document = Object.freeze({
             id, openId: membershipTokens.get(id)?.openId, path: file.path, fileName: file.fileName, content,
+            ...(persistentId ? {persistentId} : {}),
             saveState: file.saveState, saveError: file.saveError,
         });
         cached.set(id, {file, document});
@@ -248,10 +254,20 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
         return /\.txt$/i.test(path);
     }
 
-    function install(file: DocumentTextFile, publishChanges = true) {
+    function trackIdentity(operation: Promise<void>) {
+        if (pending.has(operation)) return;
+        pending.add(operation);
+        void operation.finally(() => {
+            pending.delete(operation);
+            publish();
+        });
+    }
+
+    function install(file: DocumentTextFile, {publishChanges = true, created = false} = {}) {
         if (!openPaths.includes(file.path)) {
             openPaths.push(file.path);
             membershipTokens.set(encodeURIComponent(file.path), {openId: String(++lastOpenId)});
+            if (identities) trackIdentity(identities.ensure(file.path, created));
         }
         const document = documentFor(file);
         if (publishChanges) publish();
@@ -373,6 +389,7 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
 
     const unsubscribePathChanges = files.subscribePathChanges?.(({fromPath, toPath}) => {
         captureRenameReaderContent(fromPath, toPath);
+        if (identities) trackIdentity(identities.rename({fromPath, toPath}));
     }) ?? (() => {});
 
     function flushBeforeActivation(id: string): boolean {
@@ -436,6 +453,7 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
             const sequence = ++selection;
             localError = null;
             if (openPaths.includes(path)) {
+                if (identities) trackIdentity(identities.ensure(path));
                 return Promise.resolve(activate(id));
             }
             return run(() => invokeStore(() => files.open(path)).then(file => {
@@ -446,7 +464,7 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
                 }
                 if (disposed || sequence !== selection) return false;
                 if (!flushBeforeActivation(id)) return false;
-                install(file, false);
+                install(file, {publishChanges: false});
                 return !disposed && activate(id, true, true);
             }).catch(cause => {
                 if (!disposed && sequence === selection) {
@@ -479,7 +497,7 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
                     return null;
                 }
                 if (disposed) return null;
-                const document = install(file);
+                const document = install(file, {created: true});
                 if (sequence === selection) activate(document.id);
                 return disposed ? null : document;
             }).catch(cause => {
@@ -605,7 +623,7 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
                 if (!file) throw new Error(files.getSnapshot().error ?? "另存文档失败。");
                 if (disposed) return;
                 const sourceStillOpen = snapshot.documents.some(document => document.id === documentId);
-                const document = install(file);
+                const document = install(file, {created: true});
                 if (sourceStillOpen && sequence === selection) activate(document.id);
             }).catch(cause => {
                 if (!disposed) {
@@ -712,6 +730,7 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
                     publish();
                     return false;
                 }
+                if (identities) trackIdentity(identities.remove(path));
                 localError = null;
                 const index = before.indexOf(path);
                 const wasActive = activeId === id;
@@ -843,6 +862,7 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
         clearError() {
             if (disposed) return;
             localError = null;
+            identities?.clearError();
             files.clearError();
             publish();
         },
@@ -850,7 +870,11 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
 
     return {
         service,
-        refreshBlocked: publish,
+        refreshBlocked() {
+            const resumed = identities?.resumeSave();
+            if (resumed) trackIdentity(resumed);
+            publish();
+        },
         async beforeLeave() {
             if (disposed) return true;
             if (checkingLeave) return false;
@@ -862,7 +886,7 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
             publish();
             try {
                 await drain();
-                return disposed ? true : await service.saveAll();
+                return disposed || (!identities?.pathChangePending && await service.saveAll());
             } finally {
                 checkingLeave = false;
                 publish();

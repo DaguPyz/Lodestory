@@ -35,6 +35,7 @@ export type TimelineListSnapshot = Readonly<{
     loading: boolean;
     creating: boolean;
     busy: boolean;
+    canReorder: boolean;
     retryDisabled: boolean;
     error: string | null;
     retryLabel: string;
@@ -49,6 +50,8 @@ export type TimelineListModel = {
     cancelCreate(): void;
     create(): Promise<boolean>;
     remove(id: string): Promise<boolean>;
+    /** Move a timeline before another entry, or to the end when beforeId is null. */
+    move(id: string, beforeId: string | null): Promise<boolean>;
     save(id: string): Promise<boolean>;
     retry(): Promise<boolean>;
 };

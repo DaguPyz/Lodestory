@@ -1,6 +1,7 @@
 import type {I18nService, Translate} from "@lodestory/sdk/i18n";
+import {createListReorderGestures} from "../../utils/listReorderGestures";
 import {useTranslation} from "../../utils/useTranslation";
-import {useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent} from "react";
+import {useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type PointerEvent} from "react";
 import type {WorkbenchService} from "@lodestory/sdk/workbench";
 import type {ContextMenuService} from "@lodestory/sdk/context-menu";
 import type {TimelineListModel, TimelineService} from "@lodestory/sdk/timeline";
@@ -15,6 +16,9 @@ function TimelineList({t, contextMenus, model, active, onOpenTimeline}: {
 }) {
   const MenuRegion = contextMenus.Region;
   const snapshot = useSyncExternalStore(model.subscribe, model.getSnapshot, model.getSnapshot);
+  const [gestures] = useState(() => createListReorderGestures({
+    button: "button.outline-design-entry", list: "ul.outline-design-list", rowAttribute: "data-timeline-id",
+  }));
   const [creating, setCreating] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const listSurface = useRef<HTMLDivElement>(null);
@@ -23,14 +27,31 @@ function TimelineList({t, contextMenus, model, active, onOpenTimeline}: {
   const draft = snapshot.createDraft;
   const titleLength = [...(draft?.title.trim() ?? "")].length;
   const summaryLength = [...(draft?.summary ?? "")].length;
+  const allowDrag = active && !creating && snapshot.canReorder;
+  const visibleOrder = snapshot.entries.map(entry => entry.id).join(",");
 
   useLayoutEffect(() => {
     selectedEntry.current?.scrollIntoView({block: "nearest"});
+  }, [snapshot.selectedId]);
+
+  useLayoutEffect(() => {
     if (active && restoreListFocus.current && !snapshot.busy) {
       restoreListFocus.current = false;
       (selectedEntry.current ?? listSurface.current)?.focus();
     }
-  }, [active, snapshot.busy, snapshot.selectedId, snapshot.entries]);
+  }, [active, snapshot.busy]);
+
+  useLayoutEffect(() => {
+    const surface = listSurface.current;
+    if (!active || !surface) return;
+    const stopListening = gestures.listen(surface);
+    const unsubscribe = contextMenus.subscribeToOpen(gestures.cancelAll);
+    return () => {
+      unsubscribe();
+      stopListening();
+    };
+  }, [active, contextMenus, gestures]);
+  useLayoutEffect(() => gestures.layoutChanged(), [gestures, allowDrag, visibleOrder]);
 
   useLayoutEffect(() => {
     if (!active) setCreating(false);
@@ -52,6 +73,26 @@ function TimelineList({t, contextMenus, model, active, onOpenTimeline}: {
     onOpenTimeline(id);
   }
 
+  function canMoveTimeline() {
+    return active && !creating && model.getSnapshot().canReorder;
+  }
+
+  function dropTimeline(id: string, beforeId: string | null) {
+    if (canMoveTimeline()) void model.move(id, beforeId);
+  }
+
+  function moveTimelineByOne(id: string, direction: -1 | 1) {
+    if (!canMoveTimeline()) return;
+    const entries = model.getSnapshot().entries;
+    const index = entries.findIndex(entry => entry.id === id);
+    if (index < 0 || index + direction < 0 || index + direction >= entries.length) return;
+    return model.move(id, entries[direction === -1 ? index - 1 : index + 2]?.id ?? null);
+  }
+
+  function handlePointerButton(event: PointerEvent<HTMLDivElement>) {
+    gestures.handleButton(event.nativeEvent, event.currentTarget, canMoveTimeline, dropTimeline);
+  }
+
   async function submitCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!active || !draft || titleLength < 1 || titleLength > 60 || summaryLength > 200 || snapshot.busy) return;
@@ -66,26 +107,36 @@ function TimelineList({t, contextMenus, model, active, onOpenTimeline}: {
   const canShowEmpty = snapshot.loaded && !snapshot.loading && snapshot.entries.length === 0 && !hasProblem;
 
   return <>
-    <MenuRegion label={t("时间线列表操作")} disabled={!active || snapshot.busy} items={[
+    <MenuRegion label={t("时间线列表操作")} disabled={!active || snapshot.busy} onBeforeOpen={gestures.beforeMenuOpen} items={[
       {id: "new", label: t("新建"), icon: <Icon name="plus"/>, restoreFocus: false, onSelect: createTimeline},
     ]}>
-    <div className="outline-design-list-scroll" ref={listSurface} tabIndex={0} aria-label={t("时间线列表")}>
+    <div className="outline-design-list-scroll" ref={listSurface} tabIndex={active ? 0 : -1} aria-label={t("时间线列表")}
+      onPointerDownCapture={handlePointerButton} onPointerMoveCapture={handlePointerButton} onPointerUpCapture={handlePointerButton}>
       {snapshot.loading && <p className="outline-design-list-status" role="status">{t("正在读取时间线…")}</p>}
       {hasProblem && <div className="outline-design-list-status" role="alert">
-        <p>{snapshot.error ?? t("有时间线文件无法读取，已保留原文件。")}</p>
-        {snapshot.issues.map((issue, index) => <p key={`${issue.name}:${index}`}>{issue.name}：{issue.message}</p>)}
+        <p>{t(snapshot.error ?? "有时间线文件无法读取，已保留原文件。")}</p>
+        {snapshot.issues.map((issue, index) => <p key={`${issue.name}:${index}`}>{issue.name}：{t(issue.message)}</p>)}
         <Button variant="ghost" onClick={async () => {
           if (await model.retry() && !model.getSnapshot().createDraft) setCreating(false);
         }} disabled={snapshot.retryDisabled}>{t(snapshot.retryLabel)}</Button>
       </div>}
-      <ul className="outline-design-list" aria-label={t("时间线梳理")}>
-        {snapshot.entries.map(timeline => <li key={timeline.id}>
+    <ul className="outline-design-list" aria-label={t("时间线梳理")} onClickCapture={event => {
+        if (!event.currentTarget.contains(event.target as Node) || !gestures.blocksClick(event.nativeEvent)) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}>
+        {snapshot.entries.map((timeline, index) => <li key={timeline.id} data-timeline-id={timeline.id}>
           <MenuRegion context={timeline.id} label={t("{title}时间线操作", {values: {title: timeline.title}})} disabled={!active || snapshot.busy}
-            fallbackFocus={() => selectedEntry.current ?? listSurface.current} items={[
+            onBeforeOpen={gestures.beforeMenuOpen} fallbackFocus={() => selectedEntry.current ?? listSurface.current} items={[
               {id: "new", label: t("新建"), icon: <Icon name="plus"/>, restoreFocus: false, onSelect: createTimeline},
+              {id: "move-up", label: t("上移"), visible: snapshot.entries.length > 1,
+                disabled: !allowDrag || index === 0, onSelect: id => moveTimelineByOne(id, -1)},
+              {id: "move-down", label: t("下移"), visible: snapshot.entries.length > 1,
+                disabled: !allowDrag || index === snapshot.entries.length - 1, onSelect: id => moveTimelineByOne(id, 1)},
               {id: "delete", label: t("删除"), restoreFocus: false, onSelect: deleteTimeline},
             ]}>
           <button type="button" className="outline-design-entry" aria-pressed={snapshot.selectedId === timeline.id}
+            data-sortable={allowDrag || undefined} aria-description={allowDrag ? t("拖拽排序，或通过菜单上移、下移。") : undefined}
             ref={snapshot.selectedId === timeline.id ? selectedEntry : undefined}
             onClick={() => selectTimeline(timeline.id)}>
             <span className="outline-design-entry-heading">
@@ -165,7 +216,7 @@ export function OutlineDesignPanel({i18n, workbench, contextMenus, timelines, ac
 
   return <div className="outline-design-panel">
     {session && model
-      ? <TimelineList t={t} key={session.id} contextMenus={contextMenus} model={model} active={active}
+      ? <TimelineList t={t} key={session.id} contextMenus={contextMenus} model={model} active={active && snapshot.active && !snapshot.busy}
           onOpenTimeline={timelineId => timelines.open(session.id, timelineId)}/>
       : session
         ? <p className="outline-design-empty" role="status">{t("正在准备时间线列表…")}</p>

@@ -70,8 +70,8 @@ function observeAxis(start: number, startedAt: number) {
   };
 }
 
-/** Observe a quiet finger before letting a template claim the browser's pan gesture. */
-export function watchTemplateTouch(down: PointerEvent) {
+/** Observe a quiet finger before letting a list drag claim the browser's pan gesture. */
+export function watchListTouchHold(down: PointerEvent) {
   const horizontal = observeAxis(down.clientX, down.timeStamp);
   const vertical = observeAxis(down.clientY, down.timeStamp);
   let dragOrigin: Point | undefined;

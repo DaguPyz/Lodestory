@@ -3,7 +3,8 @@ import type {TimelineCreateDraft, TimelineListEntry, TimelineListIssue, Timeline
 
 export type {TimelineCreateDraft, TimelineListEntry, TimelineListIssue, TimelineListSnapshot} from "@lodestory/sdk/timeline";
 
-type TimelineListFailure = {kind: "load"} | {kind: "create"} | {kind: "delete"; id: string} | {kind: "save"; id: string};
+type TimelineListFailure = {kind: "load"} | {kind: "create"} | {kind: "delete"; id: string}
+  | {kind: "save"; id: string} | {kind: "order"; ids: readonly string[]};
 
 type TimelineListCollection = {
   getSnapshot(): TimelineListFilesSnapshot;
@@ -12,6 +13,7 @@ type TimelineListCollection = {
   create(id: string, content: string): Promise<TimelineListFile | null>;
   delete(id: string): Promise<boolean>;
   save(id: string): Promise<boolean>;
+  saveOrder(ids: readonly string[]): Promise<boolean>;
   clearError(): void;
   dispose(): void;
 };
@@ -121,8 +123,10 @@ function compareUtcTimestamps(left: string, right: string): number {
   return leftFraction.padEnd(width, "0").localeCompare(rightFraction.padEnd(width, "0"));
 }
 
-function sortEntries(entries: TimelineListEntry[]): TimelineListEntry[] {
-  return entries.sort((left, right) => compareUtcTimestamps(left.createdAt, right.createdAt) || left.id.localeCompare(right.id));
+function sortEntries(entries: TimelineListEntry[], order: readonly string[] | null): TimelineListEntry[] {
+  const ranks = new Map<string, number>(order?.map((id, index) => [id, index]));
+  return entries.sort((left, right) => (ranks.get(left.id) ?? ranks.size) - (ranks.get(right.id) ?? ranks.size)
+    || compareUtcTimestamps(left.createdAt, right.createdAt) || left.id.localeCompare(right.id));
 }
 
 function serializeTimeline(entry: StoredTimeline): string {
@@ -140,6 +144,7 @@ export function createTimelineListModel(collection: TimelineListCollection, opti
   let failure: TimelineListFailure = {kind: "load"};
   let alive = true;
   let collectionSnapshot = collection.getSnapshot();
+  let previousOrder: readonly string[] | null = null;
   let snapshot: TimelineListSnapshot = Object.freeze({
     entries: Object.freeze([]),
     selectedId: null,
@@ -149,6 +154,7 @@ export function createTimelineListModel(collection: TimelineListCollection, opti
     loading: false,
     creating: false,
     busy: true,
+    canReorder: false,
     retryDisabled: true,
     error: null,
     retryLabel: "重试读取",
@@ -190,14 +196,16 @@ export function createTimelineListModel(collection: TimelineListCollection, opti
     for (const id of entryById.keys()) if (!currentEntryIds.has(id)) entryById.delete(id);
 
     const previousEntries = previousSnapshot.entries;
-    const sameSortKeys = previousEntries.length === unsortedEntries.length
+    const order = source.order ?? null;
+    const sameSortKeys = previousOrder === order && previousEntries.length === unsortedEntries.length
       && previousEntries.every(previous => {
         const current = entryById.get(previous.id)?.entry;
         return current !== undefined && current.createdAt === previous.createdAt;
       });
+    previousOrder = order;
     const sortedEntries = sameSortKeys
       ? previousEntries.map(previous => entryById.get(previous.id)!.entry)
-      : sortEntries(unsortedEntries);
+      : sortEntries(unsortedEntries, order);
     const sameEntryList = previousEntries.length === sortedEntries.length
       && previousEntries.every((entry, index) => entry === sortedEntries[index]);
     const entries = sameEntryList ? previousEntries : Object.freeze(sortedEntries);
@@ -207,9 +215,10 @@ export function createTimelineListModel(collection: TimelineListCollection, opti
     if (selected !== selectedId) selectedId = selected;
     const retryDisabled = isCollectionBusy(source);
     const busy = !source.loaded || retryDisabled;
-    const retryLabel = failure.kind === "create" ? "重试创建"
+    const canReorder = !busy && !source.orderBlocked && createDraft === null && entries.length > 1;
+    const retryLabel = source.orderBlocked ? "重试读取" : failure.kind === "create" ? "重试创建"
       : failure.kind === "delete" ? "重试删除"
-        : failure.kind === "save" ? "重试保存" : "重试读取";
+        : failure.kind === "save" || failure.kind === "order" ? "重试保存" : "重试读取";
     const next = Object.freeze({
       entries,
       selectedId,
@@ -219,6 +228,7 @@ export function createTimelineListModel(collection: TimelineListCollection, opti
       loading: source.loading,
       creating: source.creating,
       busy,
+      canReorder,
       retryDisabled,
       error: source.error,
       retryLabel,
@@ -227,13 +237,14 @@ export function createTimelineListModel(collection: TimelineListCollection, opti
       && next.createDraft === previousSnapshot.createDraft && next.issues === previousSnapshot.issues
       && next.loaded === previousSnapshot.loaded && next.loading === previousSnapshot.loading
       && next.creating === previousSnapshot.creating && next.busy === previousSnapshot.busy
+      && next.canReorder === previousSnapshot.canReorder
       && next.retryDisabled === previousSnapshot.retryDisabled && next.error === previousSnapshot.error
       && next.retryLabel === previousSnapshot.retryLabel) return previousSnapshot;
     return next;
   }
 
   function isCollectionBusy(source: TimelineListFilesSnapshot): boolean {
-    return source.loading || source.creating || source.deletingId !== null || source.blocked
+    return source.loading || source.creating || source.ordering || source.deletingId !== null || source.blocked
       || source.files.some(file => file.saveState === "pending" || file.saveState === "saving");
   }
 
@@ -355,15 +366,40 @@ export function createTimelineListModel(collection: TimelineListCollection, opti
     }
   }
 
+  async function persistOrder(ids: readonly string[]): Promise<boolean> {
+    failure = {kind: "order", ids};
+    try {
+      const saved = await collection.saveOrder(ids);
+      if (!alive) return false;
+      if (saved) failure = {kind: "load"};
+      publish();
+      return saved;
+    } catch {
+      if (alive) publish();
+      return false;
+    }
+  }
+
+  function move(id: string, beforeId: string | null): Promise<boolean> {
+    if (!alive || !snapshot.canReorder) return Promise.resolve(false);
+    const ids = snapshot.entries.map(entry => entry.id);
+    const from = ids.indexOf(id);
+    const before = beforeId === null ? ids.length : ids.indexOf(beforeId);
+    if (from < 0 || before < 0 || before === from || before === from + 1) return Promise.resolve(false);
+    ids.splice(from, 1);
+    ids.splice(before > from ? before - 1 : before, 0, id);
+    return persistOrder(ids);
+  }
+
   async function retry(): Promise<boolean> {
     if (!alive || isCollectionBusy(collection.getSnapshot())) return false;
     collection.clearError();
-    if (failure.kind === "load") return load();
+    if (failure.kind === "load" || collectionSnapshot.orderBlocked) return load();
     if (!snapshot.loaded) return false;
     if (failure.kind === "create") return create();
     if (failure.kind === "delete") return remove(failure.id);
     if (failure.kind === "save") return save(failure.id);
-    return load();
+    return persistOrder(failure.ids);
   }
 
   return {
@@ -379,6 +415,7 @@ export function createTimelineListModel(collection: TimelineListCollection, opti
     cancelCreate,
     create,
     remove,
+    move,
     save,
     retry,
     select: setSelected,

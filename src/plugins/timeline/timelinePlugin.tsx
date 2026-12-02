@@ -240,6 +240,7 @@ export function createTimelinePlugin(): Plugin {
               if (!canMutate() || resource.editing.size > 0 || axis?.getSnapshot().dirty || events?.getSnapshot().dirty) return false;
               return model.remove(id);
             },
+            move(id, beforeId) { return canMutate() ? model.move(id, beforeId) : Promise.resolve(false); },
             save(id) { return canMutate() && resource.editing.size === 0 ? model.save(id) : Promise.resolve(false); },
             retry() { return canMutate() && resource.editing.size === 0 ? model.retry() : Promise.resolve(false); },
           });
@@ -463,13 +464,14 @@ function TimelineMain({i18n, workbench, canvas, contextMenus, assetCatalog, sess
 function emptySubscribe() { return () => {}; }
 function noRelations() { return null; }
 const EMPTY_SNAPSHOT = Object.freeze({entries: Object.freeze([]), selectedId: null, createDraft: null, issues: Object.freeze([]),
-  loaded: false, loading: false, creating: false, busy: true, retryDisabled: true, error: null, retryLabel: "重试读取"});
+  loaded: false, loading: false, creating: false, busy: true, canReorder: false, retryDisabled: true, error: null, retryLabel: "重试读取"});
 function emptySnapshot() { return EMPTY_SNAPSHOT; }
 
 function sameListSnapshot(left: TimelineListSnapshot, right: TimelineListSnapshot): boolean {
   return left.entries === right.entries && left.selectedId === right.selectedId && left.createDraft === right.createDraft
     && left.issues === right.issues && left.loaded === right.loaded && left.loading === right.loading
     && left.creating === right.creating && left.busy === right.busy && left.retryDisabled === right.retryDisabled
+    && left.canReorder === right.canReorder
     && left.error === right.error && left.retryLabel === right.retryLabel;
 }
 

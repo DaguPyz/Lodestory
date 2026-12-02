@@ -1,22 +1,23 @@
 import type {ResumeTouchMenu} from "@lodestory/sdk/context-menu";
-import {watchTemplateTouch} from "./templateTouchHold";
+import {watchListTouchHold} from "./listTouchHold";
 
 type Insertion = {row: HTMLElement; edge: "before" | "after"};
 type GestureResult = {kind: "click" | "cancel"} | {kind: "drop"; id: string; beforeId: string | null};
 type PressPointer = Pick<PointerEvent, "pointerId" | "pointerType">;
-type TemplatePress = {
+type ListPress = {
   cancel(): void;
   layoutChanged(): void;
   touchMove(event: TouchEvent): void;
   deferTouchMenu(resume?: ResumeTouchMenu): void;
 };
-type DropTemplate = (id: string, beforeId: string | null) => void;
+type DropRow = (id: string, beforeId: string | null) => void;
+type ListSelectors = Readonly<{button: string; list: string; rowAttribute: string}>;
 const tapSlop = 10;
 const touchMenuHoldMs = 500;
 
-export function createTemplateListGestures() {
+export function createListReorderGestures(selectors: ListSelectors) {
   // Mouse, pen and touch can each have a primary pointer at the same time.
-  const presses = new Map<string, TemplatePress>();
+  const presses = new Map<string, ListPress>();
   const suppressed = new Map<string, number>();
   const cancelledTouchStarts = new WeakSet<Event>();
   let sortingPointer: number | undefined;
@@ -45,7 +46,7 @@ export function createTemplateListGestures() {
     layoutChanged() {
       for (const press of presses.values()) press.layoutChanged();
     },
-    handleButton(pointer: PointerEvent, viewport: HTMLElement, canStart: () => boolean, onDrop: DropTemplate) {
+    handleButton(pointer: PointerEvent, viewport: HTMLElement, canStart: () => boolean, onDrop: DropRow) {
       // Chording the left button with another mouse button reports its transitions as pointermove.
       if (!pointer.isPrimary || pointer.button !== 0) return;
       const {pointerType, pointerId} = pointer;
@@ -61,7 +62,7 @@ export function createTemplateListGestures() {
         sortingPointer = pointerId;
         return true;
       };
-      const press = startTemplatePress(pointer, viewport, claimDrag, (result, touchStart) => {
+      const press = startListPress(pointer, viewport, selectors, claimDrag, (result, touchStart) => {
         presses.delete(pointerType);
         if (sortingPointer === pointerId) sortingPointer = undefined;
         if (result.kind !== "click") {
@@ -93,15 +94,16 @@ export function createTemplateListGestures() {
   };
 }
 
-function startTemplatePress(
-  down: PointerEvent, viewport: HTMLElement, claimDrag: () => boolean,
+function startListPress(
+  down: PointerEvent, viewport: HTMLElement, selectors: ListSelectors, claimDrag: () => boolean,
   onEnd: (result: GestureResult, touchStart?: TouchEvent) => void,
-): TemplatePress | undefined {
-  const entry = down.target instanceof Element ? down.target.closest<HTMLButtonElement>("button.asset-type-entry") : null;
+): ListPress | undefined {
+  const entry = down.target instanceof Element ? down.target.closest<HTMLButtonElement>(selectors.button) : null;
   const source = entry?.parentElement;
   const list = source?.parentElement;
-  if (!entry || !source || !list?.matches("ul.asset-type-list") || !viewport.contains(list)) return;
-  const id = entry.hasAttribute("data-sortable") ? source.dataset.templateId : undefined;
+  if (!entry || !source || !list?.matches(selectors.list) || !viewport.contains(list)) return;
+  const rowSelector = `[${selectors.rowAttribute}]`;
+  const id = entry.hasAttribute("data-sortable") ? source.getAttribute(selectors.rowAttribute) : null;
   const {pointerId, clientX: startX, clientY: startY} = down;
   try { entry.setPointerCapture(pointerId); }
   catch { return; }
@@ -123,8 +125,8 @@ function startTemplatePress(
   let marker: Insertion | undefined;
 
   const hitAtPointer = () => entry.ownerDocument.elementFromPoint(x, y);
-  const isDropTarget = (hit: Element | null) => hit === list || hit?.closest("[data-template-id]")?.parentElement === list;
-  const hold = isTouch ? watchTemplateTouch(down) : undefined;
+  const isDropTarget = (hit: Element | null) => hit === list || hit?.closest(rowSelector)?.parentElement === list;
+  const hold = isTouch ? watchListTouchHold(down) : undefined;
 
   function insertion(): Insertion | undefined {
     let first = 0;
@@ -147,7 +149,7 @@ function startTemplatePress(
   }
 
   // Only the owner's movement and its edge scrolling choose a new insertion.
-  // An independent swipe can scroll the list while the marker stays with its template.
+  // An independent swipe can scroll the list while the marker stays with its row.
   const preview = () => {
     mark(isDropTarget(hitAtPointer()) ? insertion() : undefined);
     if (scrollFrame) return;
@@ -197,7 +199,7 @@ function startTemplatePress(
       hold?.stop();
       phase = claimDrag() ? "dragging" : "consumed";
       if (phase === "dragging") {
-        rows = Array.from(list.querySelectorAll<HTMLElement>(":scope > [data-template-id]"));
+        rows = Array.from(list.querySelectorAll<HTMLElement>(`:scope > ${rowSelector}`));
         following = rows[rows.indexOf(source) + 1];
       }
     } else if (Math.max(Math.abs(x - startX), Math.abs(y - startY)) > tapSlop) cancel();
@@ -243,7 +245,7 @@ function startTemplatePress(
     }
     // Release validates the bounds. The latest drag preview owns the insertion.
     if (marker && id && isDropTarget(hitAtPointer())) {
-      finish({kind: "drop", id, beforeId: marker.edge === "after" ? null : marker.row.dataset.templateId!});
+      finish({kind: "drop", id, beforeId: marker.edge === "after" ? null : marker.row.getAttribute(selectors.rowAttribute)});
     } else cancel();
   };
   const doc = entry.ownerDocument;

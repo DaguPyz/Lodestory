@@ -8,7 +8,7 @@ import type {AssetSessionResources} from "./assetManagementPlugin";
 import {canReorderAssetTypes, type AssetFieldDefinition} from "./assetSchemaStore";
 import {AssetSchemaForm, type AssetSchemaDraft} from "./AssetSchemaForm";
 import {assetCardColorStyle} from "./assetCardColor";
-import {createTemplateListGestures} from "./templateListDrag";
+import {createListReorderGestures} from "../../utils/listReorderGestures";
 
 export type AssetViewProps = {
   i18n?: I18nService;
@@ -44,7 +44,9 @@ function TypeNavigation({t, resource, contextMenus, active, onOpenTypes, onOpenA
   const {store} = resource;
   const MenuRegion = contextMenus.Region;
   const listSurface = useRef<HTMLDivElement>(null);
-  const [gestures] = useState(createTemplateListGestures);
+  const [gestures] = useState(() => createListReorderGestures({
+    button: "button.asset-type-entry", list: "ul.asset-type-list", rowAttribute: "data-template-id",
+  }));
   const deleteCancel = useRef<HTMLButtonElement>(null);
   const editingToken = useRef(Symbol("asset-navigation-delete"));
   const epoch = useRef(0);

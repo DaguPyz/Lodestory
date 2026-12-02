@@ -9,6 +9,12 @@ export default {
     "正在读取时间线…": "Loading timelines…",
     "有时间线文件无法读取，已保留原文件。": "Some timeline files could not be read. The original files are still on disk.",
     "时间线梳理": "Story timelines",
+    "拖拽排序，或通过菜单上移、下移。": "Drag to reorder, or move up or down from the menu.",
+    "上移": "Move up",
+    "下移": "Move down",
+    "时间线顺序路径不是普通文件，已跳过。": "Skipped the timeline order path because it is not a regular file.",
+    "时间线顺序文件格式无效，已保留原文件。": "The timeline order file has an invalid format. The original file is still on disk.",
+    "保存时间线顺序失败。": "Couldn’t save the timeline order.",
     "{title}时间线操作": "Actions for the {title} timeline",
     "{count} 个事件": {
       "one": "{count} event",

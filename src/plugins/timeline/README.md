@@ -42,6 +42,8 @@
 
 列表继续使用 `.lodestory/outline-design/timelines/<uuid>.json` 的既有七字段格式；目录名称出于兼容保留，读写所有权迁入本插件。
 
+大纲通过公开列表模型的 `move(id, beforeId)` 调整顺序。时间线插件在首次调整时创建同一目录下的 `order.json`，记录按显示顺序排列的时间线 ID，再通过项目存储保存。没有顺序文件的项目按创建时间排列。已删除的 ID 会被跳过，新增条目追加到保存顺序之后。
+
 横轴设置独立保存于 `.lodestory/timeline/axes/<uuid>.json`。无设置文件的旧时间线使用默认值，首次修改时创建文件。项目存储统一管理字节缓冲、保存队列、自动保存与冲突检查；本插件只解释自己的 UTF-8 JSON，不创建另一套保存定时器。
 
 事件独立保存于 `.lodestory/timeline/events/<timelineId>.json`，格式标识为 `lodestory.timeline-events`、当前版本为 `2`。每个文件记录 `timelineId` 和事件数组；每个事件含 `id`、`title`、`summary`、`offset`、`placement`、`important`、资产 ID 数组 `assetIds` 及可选的六位十六进制颜色 `color`。版本 1 的旧事件读取时补为空关联，不会仅因读取而写回；首次修改事件时升级到版本 2。关联只保存资产 ID，时间线不复制资产内容，也不会在资产被删除或归档时静默改写事件。事件数和时间范围由事件与轴设置派生，只用于列表快照，不写入既有七字段时间线元信息。列表条目删除后，轴设置和事件文件暂时保留，避免两个非事务文件操作造成数据丢失。

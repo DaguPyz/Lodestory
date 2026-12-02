@@ -325,6 +325,61 @@ test("an initial outline read failure blocks project startup and retries through
   await f.createdCores.at(-1).unmountAll();
 });
 
+test("timeline order saves separately and preserves a pending move when the disk changes", async () => {
+  const {f, disk, keyOf, bytesOf, calls} = persistenceFixture();
+  const directory = ".lodestory/outline-design/timelines";
+  const ids = [1, 2, 3].map(index => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`);
+  const metadata = ids.map((id, index) => bytesOf(JSON.stringify({
+    format: "lodestory.timeline-list-entry", schemaVersion: 1, id, title: `时间线 ${index + 1}`, summary: "",
+    createdAt: "2026-10-23T08:00:00Z", updatedAt: "2026-10-23T08:00:00Z",
+  })));
+  ids.forEach((id, index) => disk.set(keyOf(project.path, `${directory}/${id}.json`), metadata[index]));
+  const orderKey = keyOf(project.path, `${directory}/order.json`);
+  f.start(); await flushStartup();
+  const {workbench, model} = services(f);
+  const currentOrder = () => Array.from(model().getSnapshot().entries, entry => entry.id);
+  const diskOrder = () => JSON.parse(new TextDecoder().decode(Uint8Array.from(disk.get(orderKey))));
+  await openReadyProject(workbench, project);
+  assert.deepEqual(currentOrder(), ids);
+  assert.equal(disk.has(orderKey), false);
+  assert.equal(await model().move(ids[2], null), false);
+  assert.equal(await model().move(ids[2], ids[0]), true);
+  assert.deepEqual(diskOrder(), [ids[2], ids[0], ids[1]]);
+
+  const lastSaved = disk.get(orderKey);
+  disk.set(orderKey, bytesOf(JSON.stringify(ids)));
+  assert.equal(await model().move(ids[0], null), false);
+  assert.match(model().getSnapshot().error, /磁盘内容已经改变/);
+  assert.deepEqual(currentOrder(), [ids[2], ids[1], ids[0]], "the shared buffer retains the unsaved move");
+  assert.deepEqual(diskOrder(), ids, "a conflict preserves the bytes on disk");
+  disk.set(orderKey, lastSaved);
+  assert.equal(await model().retry(), true);
+  assert.deepEqual(diskOrder(), [ids[2], ids[1], ids[0]]);
+  assert.deepEqual(ids.map(id => disk.get(keyOf(project.path, `${directory}/${id}.json`))), metadata);
+
+  assert.equal(await workbench.closeProject(), true);
+  await openReadyProject(workbench, project);
+  assert.deepEqual(currentOrder(), [ids[2], ids[1], ids[0]]);
+  assert.equal(await model().remove(ids[1]), true);
+  const draft = model().beginCreate();
+  model().updateCreateDraft({title: "新时间线"});
+  assert.equal(await model().create(), true);
+  assert.deepEqual(currentOrder(), [ids[2], ids[0], draft.id], "deleted IDs are skipped and new entries are appended");
+  assert.equal(await workbench.closeProject(), true);
+
+  const malformed = bytesOf(JSON.stringify([ids[0], ids[0]]));
+  disk.set(orderKey, malformed);
+  const writesBeforeReload = calls.filter(call => call.command === "save_project_file").length;
+  await openReadyProject(workbench, project);
+  assert.deepEqual(currentOrder(), [ids[0], ids[2], draft.id]);
+  assert.equal(model().getSnapshot().canReorder, false);
+  assert.ok(model().getSnapshot().issues.some(issue => issue.name === `${directory}/order.json`));
+  assert.equal(await model().move(ids[2], ids[0]), false);
+  assert.deepEqual(disk.get(orderKey), malformed);
+  assert.equal(calls.filter(call => call.command === "save_project_file").length, writesBeforeReload);
+  await f.createdCores.at(-1).unmountAll();
+});
+
 test("bad UTF-8 and bad JSON stay untouched while other timeline files remain readable", async () => {
   const {f, disk, bytesOf, keyOf, calls} = persistenceFixture();
   const validId = "00000000-0000-4000-8000-000000000101";

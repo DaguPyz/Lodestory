@@ -16,11 +16,16 @@ export type TimelineListFilesSnapshot = Readonly<{
   loading: boolean;
   creating: boolean;
   deletingId: string | null;
+  order: readonly string[] | null;
+  ordering: boolean;
+  orderBlocked: boolean;
   blocked: boolean;
   error: string | null;
 }>;
 
 const DIRECTORY = ".lodestory/outline-design/timelines";
+const ORDER_FILE = "order.json";
+const ORDER_PATH = `${DIRECTORY}/${ORDER_FILE}`;
 const TIMELINE_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.json$/;
 
 function decodeUtf8(bytes: ProjectFileBytes): string {
@@ -42,6 +47,16 @@ function timelinePath(id: string): string {
   return `${DIRECTORY}/${id}.json`;
 }
 
+function parseOrder(content: string | null): readonly string[] | null {
+  if (content === null) return null;
+  try {
+    const ids: unknown = JSON.parse(content);
+    if (!Array.isArray(ids) || !ids.every(id => typeof id === "string" && TIMELINE_FILE.test(`${id}.json`))
+      || new Set(ids).size !== ids.length) return null;
+    return Object.freeze(ids);
+  } catch { return null; }
+}
+
 /** Timeline owns this private path and UTF-8 JSON convention; project storage owns the shared bytes. */
 export function createTimelineListFiles(source: ProjectFiles) {
   const listeners = new Set<() => void>();
@@ -52,6 +67,9 @@ export function createTimelineListFiles(source: ProjectFiles) {
   let loading = false;
   let creating = false;
   let deletingId: string | null = null;
+  let ordering = false;
+  let orderReadFailed = false;
+  let parsedOrder: {content: string | null; ids: readonly string[] | null} | undefined;
   let error: string | null = null;
   let alive = true;
   let generation = 0;
@@ -64,6 +82,9 @@ export function createTimelineListFiles(source: ProjectFiles) {
     loading: false,
     creating: false,
     deletingId: null,
+    order: null,
+    ordering: false,
+    orderBlocked: false,
     blocked: initialStorageSnapshot.blocked,
     error: initialStorageSnapshot.blocked ? initialStorageSnapshot.error : null,
   });
@@ -89,6 +110,14 @@ export function createTimelineListFiles(source: ProjectFiles) {
     const previousFileById = new Map(previousSnapshot.files.map(file => [file.id, file]));
     const files: TimelineListFile[] = [];
     const nextIssues = [...issues];
+    const orderFile = knownPaths.has(ORDER_PATH) ? fileByPath.get(ORDER_PATH) : undefined;
+    let order: readonly string[] | null = null;
+    if (orderFile) {
+      const content = decodeFile(ORDER_PATH, orderFile.bytes);
+      if (!parsedOrder || parsedOrder.content !== content) parsedOrder = {content, ids: parseOrder(content)};
+      order = parsedOrder.ids;
+      if (order === null) nextIssues.push({name: ORDER_PATH, message: "时间线顺序文件格式无效，已保留原文件。"});
+    }
     for (const path of knownPaths) {
       const id = idFromPath(path);
       if (!id) continue;
@@ -117,12 +146,17 @@ export function createTimelineListFiles(source: ProjectFiles) {
       loading,
       creating,
       deletingId,
+      order,
+      ordering: ordering || orderFile?.saveState === "pending" || orderFile?.saveState === "saving",
+      orderBlocked: orderReadFailed || (orderFile !== undefined && order === null),
       blocked: sourceSnapshot.blocked,
       error: error ?? (sourceSnapshot.blocked ? sourceSnapshot.error : null),
     });
     if (result.files === previousSnapshot.files && result.issues === previousSnapshot.issues
       && result.loaded === previousSnapshot.loaded && result.loading === previousSnapshot.loading
       && result.creating === previousSnapshot.creating && result.deletingId === previousSnapshot.deletingId
+      && result.order === previousSnapshot.order && result.ordering === previousSnapshot.ordering
+      && result.orderBlocked === previousSnapshot.orderBlocked
       && result.blocked === previousSnapshot.blocked && result.error === previousSnapshot.error) return previousSnapshot;
     return result;
   }
@@ -167,7 +201,16 @@ export function createTimelineListFiles(source: ProjectFiles) {
 
         const nextPaths = new Set<string>();
         const nextIssues: TimelineListFileIssue[] = listing.issues.map(issue => ({name: issue.path, message: issue.message}));
+        orderReadFailed = listing.issues.some(issue => issue.path === ORDER_PATH);
         for (const entry of listing.entries) {
+          if (entry.name === ORDER_FILE) {
+            if (entry.kind === "file" && entry.path === ORDER_PATH) nextPaths.add(ORDER_PATH);
+            else {
+              orderReadFailed = true;
+              nextIssues.push({name: ORDER_PATH, message: "时间线顺序路径不是普通文件，已跳过。"});
+            }
+            continue;
+          }
           if (!entry.name.endsWith(".json")) continue;
           if (entry.kind !== "file") {
             nextIssues.push({name: entry.path, message: entry.kind === "symlink" ? "时间线文件不能是符号链接，已跳过。" : "时间线路径不是普通文件，已跳过。"});
@@ -196,12 +239,14 @@ export function createTimelineListFiles(source: ProjectFiles) {
             const file = await source.read(path);
             if (!alive || requestGeneration !== generation) return false;
             if (!file) {
+              if (path === ORDER_PATH) orderReadFailed = true;
               issues.push({name: path, message: "文件读取失败，已保留已有内容。"});
               continue;
             }
             // Decoding is performed by the snapshot builder and cached by the canonical byte array.
           } catch (cause) {
             if (!alive || requestGeneration !== generation) return false;
+            if (path === ORDER_PATH) orderReadFailed = true;
             issues.push({name: path, message: cause instanceof Error ? cause.message : "文件读取失败，已保留已有内容。"});
           }
         }
@@ -315,6 +360,41 @@ export function createTimelineListFiles(source: ProjectFiles) {
     return saved;
   }
 
+  async function saveOrder(ids: readonly string[]): Promise<boolean> {
+    if (!alive || !loaded || loading || snapshot.blocked || snapshot.orderBlocked || snapshot.ordering) return false;
+    const content = `${JSON.stringify(ids, null, 2)}\n`;
+    ordering = true;
+    error = null;
+    try {
+      if (knownPaths.has(ORDER_PATH)) {
+        const file = source.getSnapshot().files.find(item => item.path === ORDER_PATH);
+        const alreadyBuffered = file !== undefined && decodeFile(ORDER_PATH, file.bytes) === content;
+        if (alreadyBuffered || source.write(ORDER_PATH, encodeUtf8(content))) {
+          const operation = source.save(ORDER_PATH);
+          publish();
+          if (await operation) return alive;
+        }
+      } else {
+        const operation = source.create(ORDER_PATH, encodeUtf8(content), {createParents: true, acceptIdentical: true});
+        publish();
+        if (await operation && alive) {
+          knownPaths.add(ORDER_PATH);
+          return true;
+        }
+      }
+      if (alive) {
+        const current = source.getSnapshot();
+        const file = current.files.find(item => item.path === ORDER_PATH);
+        error = file?.saveError ?? (current.blocked ? current.error : null) ?? "保存时间线顺序失败。";
+      }
+    } catch (cause) {
+      if (alive) error = cause instanceof Error ? cause.message : "保存时间线顺序失败。";
+    } finally {
+      if (alive) { ordering = false; publish(); }
+    }
+    return false;
+  }
+
   return {
     getSnapshot() { return snapshot; },
     subscribe(listener: () => void) {
@@ -326,6 +406,7 @@ export function createTimelineListFiles(source: ProjectFiles) {
     create,
     delete: remove,
     save,
+    saveOrder,
     clearError() { if (alive) { error = null; source.clearError(); publish(); } },
     dispose() {
       if (!alive) return;

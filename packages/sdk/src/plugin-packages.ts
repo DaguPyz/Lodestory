@@ -11,6 +11,8 @@ export type ImportedPluginPackage = Readonly<{
   name: string;
   version: string;
   status: "pending-load";
+  /** Required capability IDs recorded at import for startup ordering. */
+  requires?: readonly string[];
   /** Desired state restored on the next application startup. */
   enabled: boolean;
   /** Set only after the user explicitly disables the plugin. */
@@ -26,7 +28,7 @@ export type PreparedPluginPackage = Readonly<{
   frontend: {entry: string; styles: string[]} | null;
   backend: {type: "process" | "dynamic-library"; entry: string} | null;
   requires: string[];
-  provides: string[];
+  provides: ExternalCapability[];
 }>;
 
 export type DevelopmentBuildStatus = Readonly<{
@@ -44,6 +46,7 @@ export type DevelopmentPluginBuild = Readonly<{
 export type PluginPackagesService = Readonly<{
   /** Capability providers register only contracts they actually implement. */
   registerCapability(capability: ExternalCapability): () => void;
+  hasCapability(id: string): boolean;
   list(): Promise<readonly ImportedPluginPackage[]>;
   /** Notifies listeners after a package has been successfully recorded. */
   subscribe(listener: () => void): () => void;

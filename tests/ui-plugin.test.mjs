@@ -31,7 +31,7 @@ function manualUiContext(f, motionValue) {
       get(key) {
         if (key === f.configKey) return config;
         if (key === f.errorUiKey) return { ErrorBoundary: ({ children }) => children };
-        throw new Error(`Unexpected service '${key.id}'.`);
+        throw new Error(`Unexpected service '${key}'.`);
       },
       provide() {},
       on() {},

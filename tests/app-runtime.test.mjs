@@ -5,13 +5,12 @@ import {
   deferred,
   loadAppRuntime,
   plugin,
-  serviceKey,
 } from "./helpers/appRuntimeFixture.mjs";
 
 test("the app runtime starts and stops with an empty plugin set", async () => {
   const f = loadAppRuntime();
   const runtime = await f.createAppRuntime([]);
-  const missing = serviceKey("missing");
+  const missing = "missing";
 
   assert.throws(() => runtime.get(missing), /not registered/);
   const stopping = runtime.stop();
@@ -19,10 +18,9 @@ test("the app runtime starts and stops with an empty plugin set", async () => {
   await stopping;
 });
 
-test("the app runtime exposes any provided capability by its key token", async () => {
+test("the app runtime exposes provided capabilities by their string ID", async () => {
   const f = loadAppRuntime();
-  const key = serviceKey("sample/read");
-  const lookalikeKey = serviceKey(key.id);
+  const key = "sample/read";
   const service = Object.freeze({ read: () => 42 });
   const provider = plugin({
     id: "sample-provider",
@@ -32,7 +30,7 @@ test("the app runtime exposes any provided capability by its key token", async (
   const runtime = await f.createAppRuntime([provider]);
 
   assert.equal(runtime.get(key), service);
-  assert.throws(() => runtime.get(lookalikeKey), /not registered/);
+  assert.equal(runtime.get("sample/read"), service);
   await runtime.stop();
   assert.throws(() => runtime.get(key), /not registered/);
 });
@@ -40,7 +38,7 @@ test("the app runtime exposes any provided capability by its key token", async (
 test("the returned promise waits until every plugin has finished activating", async () => {
   const f = loadAppRuntime();
   const ready = deferred();
-  const key = serviceKey("async/ready");
+  const key = "async/ready";
   const service = { ready: true };
   const provider = plugin({
     id: "async-provider",
@@ -105,7 +103,7 @@ test("the app runtime waits for the initial pluginsReady listeners before resolv
 
 test("plugins activate by dependency order and stop in reverse order", async () => {
   const f = loadAppRuntime();
-  const key = serviceKey("storage/connection");
+  const key = "storage/connection";
   const calls = [];
   const consumer = plugin({
     id: "consumer",
@@ -140,7 +138,7 @@ test("plugins activate by dependency order and stop in reverse order", async () 
 
 test("a plugin activation failure rolls back the whole mounted batch", async () => {
   const f = loadAppRuntime();
-  const key = serviceKey("provider/ready");
+  const key = "provider/ready";
   const calls = [];
   const activationError = new Error("consumer activation failed");
   const consumer = plugin({
@@ -216,7 +214,7 @@ test("stop called again from a deactivation callback shares the original promise
 
 test("stop keeps cleaning all plugins and reuses its rejected promise", async () => {
   const f = loadAppRuntime();
-  const key = serviceKey("provider/ready");
+  const key = "provider/ready";
   const calls = [];
   const cleanupError = new Error("consumer cleanup failed");
   const consumer = plugin({

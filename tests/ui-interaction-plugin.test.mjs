@@ -23,7 +23,7 @@ test("the application bridge registers nested interactions and releases them whe
     get(key) { assert.equal(key, uiKey); return ui; },
     provide(key, value) { assert.equal(key, uiInteractionKey); service = value; },
   });
-  assert.deepEqual(Array.from(plugin.requires, key => key.id), ["app/ui"]);
+  assert.deepEqual(Array.from(plugin.requires), ["app/ui"]);
   const root = wrapper.wrap("root");
   const separateRoot = service.wrap("toolbar");
   assert.equal(root.type.name, "InteractionProvider");

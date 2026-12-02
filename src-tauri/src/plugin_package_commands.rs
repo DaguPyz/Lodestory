@@ -90,10 +90,11 @@ pub async fn stage_plugin_development_build(
 pub async fn prepare_plugin_development_build(
     app: AppHandle,
     token: String,
+    compatibility: Compatibility,
 ) -> Result<PreparedPackage, String> {
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<PluginPackages>()
-            .prepare_development_build(&token)
+            .prepare_development_build(&token, &compatibility)
     })
     .await
     .map_err(|error| format!("校验插件开发版本失败：{error}"))?

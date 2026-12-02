@@ -1,5 +1,5 @@
-import {CapabilityRegistry, type PendingRegistration} from "./CapabilityRegistry";
-import type {Plugin, PluginContext, PluginStopParticipant, PluginStopScope, ServiceKey, EventKey, EventListener} from "@lodestory/sdk";
+import {CapabilityRegistry} from "./CapabilityRegistry";
+import type {Plugin, PluginContext, PluginStopParticipant, PluginStopScope, CapabilityKey, ServiceKey, EventKey, EventListener} from "@lodestory/sdk";
 import {preparePlugin, sortPlugins, type PluginPlan} from "./PluginPlan";
 import {EventBus} from "./EventBus";
 import {pluginsReady} from "./runtimeEvents";
@@ -142,13 +142,13 @@ export class EngineCore {
 
     private async mountPrepared({id, plugin, requires, provides}: PluginPlan): Promise<void> {
         const owners = new Set<string>();
-        for (const key of requires.values()) {
+        for (const key of requires) {
             const ownerId = this.capabilityRegistry.getOwnerId(key);
             if (ownerId === undefined) {
-                throw new Error(`Plugin '${id}' requires service '${key.id}', which is not registered.`);
+                throw new Error(`Plugin '${id}' requires service '${key}', which is not registered.`);
             }
             if (this.busy.has(ownerId)) {
-                throw new Error(`Plugin '${id}' requires service '${key.id}' from plugin '${ownerId}', which is changing state.`);
+                throw new Error(`Plugin '${id}' requires service '${key}' from plugin '${ownerId}', which is changing state.`);
             }
             owners.add(ownerId);
         }
@@ -161,7 +161,7 @@ export class EngineCore {
         let activated = false;
         const stopOwner = Symbol(id);
         const participants: StopRegistration[] = [];
-        const pending = new Map<symbol, PendingRegistration>();
+        const pending = new Map<CapabilityKey, unknown>();
         const checkContext = () => {
             if (!contextActive) throw new Error(`Plugin '${id}' context is no longer active.`);
         };
@@ -192,26 +192,24 @@ export class EngineCore {
         const context: PluginContext = {
             provide: <T>(key: ServiceKey<T>, value: T) => {
                 checkContext();
-                const declared = provides.get(key.token);
-                if (!declared) {
-                    throw new Error(`Plugin '${id}' cannot provide undeclared service '${key.id}'.`);
+                if (!provides.has(key)) {
+                    throw new Error(`Plugin '${id}' cannot provide undeclared service '${key}'.`);
                 }
                 if (activated) {
                     this.capabilityRegistry.register(key, id, value);
                 } else {
-                    if (pending.has(key.token)) throw new Error(`Service '${key.id}' is already registered.`);
-                    pending.set(key.token, {key: declared, value});
+                    if (pending.has(key)) throw new Error(`Service '${key}' is already registered.`);
+                    pending.set(key, value);
                 }
             },
             get: <T>(key: ServiceKey<T>): T => {
                 checkContext();
-                if (!requires.has(key.token) && !provides.has(key.token)) {
-                    throw new Error(`Plugin '${id}' cannot get undeclared service '${key.id}'.`);
+                if (!requires.has(key) && !provides.has(key)) {
+                    throw new Error(`Plugin '${id}' cannot get undeclared service '${key}'.`);
                 }
-                const own = pending.get(key.token);
-                if (own) return own.value as T;
-                if (!activated && !requires.has(key.token)) {
-                    throw new Error(`Service '${key.id}' is not registered by plugin '${id}'.`);
+                if (pending.has(key)) return pending.get(key) as T;
+                if (!activated && !requires.has(key)) {
+                    throw new Error(`Service '${key}' is not registered by plugin '${id}'.`);
                 }
                 return this.capabilityRegistry.get(key);
             },
@@ -249,11 +247,11 @@ export class EngineCore {
 
         try {
             await plugin.activate(context);
-            const missing = [...provides.values()].filter(key => !pending.has(key.token));
+            const missing = [...provides].filter(key => !pending.has(key));
             if (missing.length) {
-                throw new Error(`Plugin '${id}' did not provide declared services: ${missing.map(key => `'${key.id}'`).join(", ")}.`);
+                throw new Error(`Plugin '${id}' did not provide declared services: ${missing.map(key => `'${key}'`).join(", ")}.`);
             }
-            this.capabilityRegistry.registerBatch(id, [...pending.values()]);
+            this.capabilityRegistry.registerBatch(id, pending);
             this.eventBus.commitOwner(id);
             pending.clear();
             activated = true;

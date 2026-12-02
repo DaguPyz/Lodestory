@@ -24,6 +24,8 @@ pub struct ImportedPackage {
     pub name: String,
     pub version: String,
     pub status: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<String>,
     #[serde(default)]
     pub enabled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -49,7 +51,7 @@ pub struct Compatibility {
     capabilities: Vec<Capability>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct Capability {
     id: String,
     version: String,
@@ -136,7 +138,6 @@ struct StagedDevelopmentBuild {
     directory: TempDir,
     manifest: Manifest,
     files: HashMap<String, (u64, String)>,
-    compatibility: Compatibility,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -177,7 +178,7 @@ pub struct PreparedPackage {
     pub frontend: Option<PreparedFrontend>,
     pub backend: Option<PreparedBackend>,
     pub requires: Vec<String>,
-    pub provides: Vec<String>,
+    provides: Vec<Capability>,
 }
 
 #[derive(Debug, Serialize)]
@@ -388,6 +389,7 @@ impl PluginPackages {
             );
         }
         validate(&manifest, &root, &files, compatibility, true)?;
+        validate_active_capabilities(&manifest.dependencies, compatibility)?;
         let frontend = manifest.frontend.as_ref().map(|item| PreparedFrontend {
             entry: item.entry.clone(),
             styles: item.styles.clone(),
@@ -468,12 +470,7 @@ impl PluginPackages {
                 .iter()
                 .map(|item| item.id.clone())
                 .collect(),
-            provides: manifest
-                .dependencies
-                .provides
-                .iter()
-                .map(|item| item.id.clone())
-                .collect(),
+            provides: manifest.dependencies.provides,
         })
     }
 
@@ -634,26 +631,24 @@ impl PluginPackages {
                     directory,
                     manifest,
                     files,
-                    compatibility,
                 },
             );
         Ok(candidate)
     }
 
-    pub fn prepare_development_build(&self, token: &str) -> Result<PreparedPackage, String> {
+    pub fn prepare_development_build(
+        &self,
+        token: &str,
+        compatibility: &Compatibility,
+    ) -> Result<PreparedPackage, String> {
         let staged = self
             .development_builds
             .read()
             .map_err(|_| "插件开发构建状态不可用。")?;
         let build = staged.get(token).ok_or("开发构建已失效。")?;
         let root = build.directory.path().join("package");
-        validate(
-            &build.manifest,
-            &root,
-            &build.files,
-            &build.compatibility,
-            true,
-        )?;
+        validate(&build.manifest, &root, &build.files, compatibility, true)?;
+        validate_active_capabilities(&build.manifest.dependencies, compatibility)?;
         let frontend = build
             .manifest
             .frontend
@@ -737,13 +732,7 @@ impl PluginPackages {
                 .iter()
                 .map(|item| item.id.clone())
                 .collect(),
-            provides: build
-                .manifest
-                .dependencies
-                .provides
-                .iter()
-                .map(|item| item.id.clone())
-                .collect(),
+            provides: build.manifest.dependencies.provides.clone(),
         })
     }
 
@@ -1036,6 +1025,12 @@ impl PluginPackages {
             name: manifest.name,
             version: manifest.version,
             status: "pending-load".into(),
+            requires: manifest
+                .dependencies
+                .requires
+                .into_iter()
+                .map(|item| item.id)
+                .collect(),
             enabled: false,
             disabled: None,
             removal_pending: None,
@@ -1531,6 +1526,12 @@ fn validate(
     if manifest.frontend.is_none() && manifest.backend.is_none() {
         return Err("插件必须包含前端或后端。".into());
     }
+    if manifest.frontend.is_none()
+        && (!manifest.dependencies.requires.is_empty()
+            || !manifest.dependencies.provides.is_empty())
+    {
+        return Err("声明共享能力的插件必须包含前端入口。".into());
+    }
     if let Some(frontend) = &manifest.frontend {
         let react = manifest
             .compatibility
@@ -1615,26 +1616,34 @@ fn validate(
                     item.id
                 ));
             }
-            if label == "所需能力" {
-                let available = current
-                    .capabilities
-                    .iter()
-                    .find(|capability| capability.id == item.id)
-                    .ok_or_else(|| format!("缺少可验证的所需能力：{}。", item.id))?;
-                matches_version(
-                    &item.version,
-                    &available.version,
-                    &format!("能力 {}", item.id),
-                )?;
-            }
-            if label == "提供能力"
-                && current
-                    .capabilities
-                    .iter()
-                    .any(|capability| capability.id == item.id)
-            {
-                return Err(format!("能力 {} 已由其他插件提供。", item.id));
-            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_active_capabilities(
+    dependencies: &Dependencies,
+    current: &Compatibility,
+) -> Result<(), String> {
+    for required in &dependencies.requires {
+        let available = current
+            .capabilities
+            .iter()
+            .find(|capability| capability.id == required.id)
+            .ok_or_else(|| format!("缺少已启用的所需能力：{}。", required.id))?;
+        matches_version(
+            &required.version,
+            &available.version,
+            &format!("能力 {}", required.id),
+        )?;
+    }
+    for provided in &dependencies.provides {
+        if current
+            .capabilities
+            .iter()
+            .any(|capability| capability.id == provided.id)
+        {
+            return Err(format!("能力 {} 已由其他插件提供。", provided.id));
         }
     }
     Ok(())
@@ -1749,7 +1758,9 @@ mod tests {
         let first = store
             .stage_development_build(&project, &first_revision, compatibility())
             .unwrap();
-        let prepared_first = store.prepare_development_build(&first.token).unwrap();
+        let prepared_first = store
+            .prepare_development_build(&first.token, &compatibility())
+            .unwrap();
         assert_eq!(prepared_first.id, "com.example.front");
         assert_eq!(prepared_first.asset_revision, first.token);
         assert_eq!(
@@ -1771,7 +1782,9 @@ mod tests {
         let second = store
             .stage_development_build(&project, &next_revision, compatibility())
             .unwrap();
-        let prepared_second = store.prepare_development_build(&second.token).unwrap();
+        let prepared_second = store
+            .prepare_development_build(&second.token, &compatibility())
+            .unwrap();
 
         assert_ne!(first.token, second.token);
         assert_eq!(
@@ -1997,7 +2010,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_missing_incompatible_and_unverifiable_dependencies_without_committing() {
+    fn rejects_invalid_or_incompatible_manifests_without_committing() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("plugin.zip");
         let packages = PluginPackages::new(temp.path().join("store"));
@@ -2011,12 +2024,6 @@ mod tests {
         let mut m = manifest();
         m["compatibility"]["react"] = json!("^18.0.0");
         cases.push((m, "React版本不兼容"));
-        let mut m = manifest();
-        m["dependencies"]["requires"][0]["id"] = json!("unknown/service@0");
-        cases.push((m, "缺少可验证"));
-        let mut m = manifest();
-        m["dependencies"]["requires"][0]["version"] = json!("^0.2.0");
-        cases.push((m, "版本不兼容"));
         let mut m = manifest();
         m["dependencies"]["plugins"] = json!([{"id":"com.example.other", "version":"^0.1.0"}]);
         cases.push((m, "无法验证所需插件"));
@@ -2038,6 +2045,53 @@ mod tests {
                 0
             );
         }
+    }
+
+    #[test]
+    fn shared_capability_versions_are_checked_at_activation() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("plugin.zip");
+        let packages = PluginPackages::new(temp.path().join("store"));
+        let mut catalog = compatibility();
+        let id = "com.example/stories@1";
+        let mut consumer = manifest();
+        consumer["dependencies"]["requires"] = json!([{"id": id, "version": "^1.0.0"}]);
+        archive(&path, &consumer, &front_files());
+        let consumer = packages.import(&path, &catalog).unwrap();
+        assert_eq!(packages.list().unwrap()[0].requires, [id]);
+        assert!(packages
+            .prepare(&consumer.id, &catalog)
+            .unwrap_err()
+            .contains(id));
+
+        let mut provider = manifest();
+        provider["id"] = json!("com.example.provider");
+        provider["dependencies"]["requires"] = json!([]);
+        provider["dependencies"]["provides"] = json!([{"id": id, "version": "1.2.0"}]);
+        archive(&path, &provider, &front_files());
+        let provider = packages.import(&path, &catalog).unwrap();
+        let prepared = packages.prepare(&provider.id, &catalog).unwrap();
+        assert_eq!(prepared.provides[0].id, id);
+        assert_eq!(prepared.provides[0].version, "1.2.0");
+
+        catalog.capabilities.push(Capability {
+            id: id.into(),
+            version: "2.0.0".into(),
+        });
+        assert!(packages
+            .prepare(&consumer.id, &catalog)
+            .unwrap_err()
+            .contains("版本不兼容"));
+        assert!(packages
+            .prepare(&provider.id, &catalog)
+            .unwrap_err()
+            .contains("已由其他插件提供"));
+        catalog.capabilities.pop();
+        catalog.capabilities.extend(prepared.provides);
+        assert_eq!(
+            packages.prepare(&consumer.id, &catalog).unwrap().requires,
+            [id]
+        );
     }
 
     #[test]

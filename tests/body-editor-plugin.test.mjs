@@ -97,10 +97,10 @@ function setup({rejectContentId, editorDefaults = {"plain-text": "plain-text"}} 
       if (key === layoutKey) return layout;
       if (key === uiKey) return ui;
       if (key === uiInteractionKey) return {wrap: children => children, hasActiveOverlay: () => false};
-      throw new Error(`Unexpected service '${key.id}'.`);
+      throw new Error(`Unexpected service '${key}'.`);
     },
     provide(key, service) {
-      if (provided.has(key)) throw new Error(`Service '${key.id}' already provided.`);
+      if (provided.has(key)) throw new Error(`Service '${key}' already provided.`);
       provided.set(key, service);
     },
     on(key, listener) {
@@ -199,8 +199,8 @@ test("body editor declares the SDK contract and keeps reveal listening before a 
   const {uiKey} = f.fixture.requireSdk("@lodestory/sdk/ui");
   const {configKey} = f.fixture.requireSdk("@lodestory/sdk/config");
   assert.equal(f.plugin.id, "body-editor");
-  assert.deepEqual(Array.from(f.plugin.requires, key => key.id), [workbenchKey.id, documentsKey.id, layoutKey.id, uiKey.id, configKey.id, "app/i18n"]);
-  assert.deepEqual(Array.from(f.plugin.provides, key => key.id), [f.bodyEditorKey.id]);
+  assert.deepEqual(Array.from(f.plugin.requires), [workbenchKey, documentsKey, layoutKey, uiKey, configKey, "app/i18n"]);
+  assert.deepEqual(Array.from(f.plugin.provides), [f.bodyEditorKey]);
 
   f.plugin.activate(f.context);
   f.plainTextEditorPlugin.activate(f.context);

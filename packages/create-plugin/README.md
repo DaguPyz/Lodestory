@@ -52,4 +52,11 @@ cp "/path/to/Lodestory/packages/create-plugin/templates/project/build.mjs" scrip
 
 在桌面版“设置 → 插件”选择 ZIP 后，应用会检查并启用插件；之前导入的包可点“加载”。已启用的包会在下次启动时恢复。包含前后端时，工厂收到的 `options.backend.call(...)` 使用相同的请求格式调用两种后端；生成的前端面板提供 `ping` 示例。
 
-目前外部插件可声明 `lodestory/layout@0` 或 `lodestory/navigation-layout@0` 作为所需能力。插件依赖、对外提供能力和安装包更新尚未接入。前端入口必须默认导出返回 `Plugin` 的工厂，并且代码中的能力声明须与清单一致。当前桌面联调在 macOS arm64 完成，Windows 和 Linux 尚未验证。
+## 在插件间共享能力
+
+提供者和使用者按同一份公开接口开发，例如用 `createServiceKey<{count(): number}>("com.example/stories@1")` 得到 `storiesKey`。两个项目可以独立打包。外部包的前端入口默认导出返回 `Plugin` 的工厂，代码中的能力 ID 必须与 `plugin.json` 一致。
+
+- 提供方在 `dependencies.provides` 写入 `{"id":"com.example/stories@1","version":"1.2.0"}`，前端声明 `provides: [storiesKey]`，并在激活时调用 `context.provide(storiesKey, implementation)`。
+- 使用方在 `dependencies.requires` 写入 `{"id":"com.example/stories@1","version":"^1.0.0"}`，前端声明 `requires: [storiesKey]`，通过 `context.get(storiesKey)` 取得服务。
+
+两个包可按任意顺序导入。先启用提供方，再启用使用方。恢复已启用的包时，宿主按能力依赖加载。宿主提供的公开能力包括 `lodestory/layout@0` 和 `lodestory/navigation-layout@0`。共享能力由前端注册，组合插件可在实现中调用自己的后端。

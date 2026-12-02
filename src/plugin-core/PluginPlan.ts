@@ -4,8 +4,8 @@ import type {Plugin, CapabilityKey} from "@lodestory/sdk";
 export type PluginPlan = {
     readonly id: string;
     readonly plugin: Plugin;
-    readonly requires: ReadonlyMap<symbol, CapabilityKey>;
-    readonly provides: ReadonlyMap<symbol, CapabilityKey>;
+    readonly requires: ReadonlySet<CapabilityKey>;
+    readonly provides: ReadonlySet<CapabilityKey>;
 };
 
 export function preparePlugin(plugin: Plugin): PluginPlan {
@@ -25,20 +25,20 @@ export function sortPlugins(
     getOwnerId: (key: CapabilityKey) => string | undefined,
 ): readonly PluginPlan[] {
     const ids = new Set<string>();
-    const providers = new Map<symbol, string>();
+    const providers = new Map<CapabilityKey, string>();
     for (const plan of plans) {
         if (ids.has(plan.id)) throw new Error(`Plugin '${plan.id}' occurs more than once in the batch.`);
         ids.add(plan.id);
-        for (const key of plan.provides.values()) {
+        for (const key of plan.provides) {
             const existingOwner = getOwnerId(key);
             if (existingOwner !== undefined) {
-                throw new Error(`Service '${key.id}' declared by plugin '${plan.id}' is already provided by mounted plugin '${existingOwner}'.`);
+                throw new Error(`Service '${key}' declared by plugin '${plan.id}' is already provided by mounted plugin '${existingOwner}'.`);
             }
-            const otherProvider = providers.get(key.token);
+            const otherProvider = providers.get(key);
             if (otherProvider !== undefined) {
-                throw new Error(`Service '${key.id}' has multiple providers: plugins '${otherProvider}', '${plan.id}'.`);
+                throw new Error(`Service '${key}' has multiple providers: plugins '${otherProvider}', '${plan.id}'.`);
             }
-            providers.set(key.token, plan.id);
+            providers.set(key, plan.id);
         }
     }
 
@@ -47,11 +47,11 @@ export function sortPlugins(
     const dependents = new Map<string, string[]>();
     for (const plan of plans) {
         const requiredProviders = new Map<string, CapabilityKey>();
-        for (const key of plan.requires.values()) {
+        for (const key of plan.requires) {
             if (getOwnerId(key) !== undefined) continue;
-            const providerId = providers.get(key.token);
+            const providerId = providers.get(key);
             if (providerId === undefined) {
-                throw new Error(`Plugin '${plan.id}' requires service '${key.id}', which has no provider.`);
+                throw new Error(`Plugin '${plan.id}' requires service '${key}', which has no provider.`);
             }
             if (!requiredProviders.has(providerId)) {
                 requiredProviders.set(providerId, key);
@@ -89,24 +89,27 @@ function describeCycle(dependencies: ReadonlyMap<string, ReadonlyMap<string, Cap
         current = providerId;
     }
     const cycle = path.slice(positions.get(current)!);
-    return `Plugin dependency cycle: '${cycle[0].consumerId}'${cycle.map(edge => ` --[${edge.key.id}]--> '${edge.providerId}'`).join("")}.`;
+    return `Plugin dependency cycle: '${cycle[0].consumerId}'${cycle.map(edge => ` --[${edge.key}]--> '${edge.providerId}'`).join("")}.`;
 }
 
-/** 后续修改插件对象、能力标识或原数组不能改变本次挂载的能力约束。 */
+/** 后续修改插件对象或原数组不能改变本次挂载的能力约束。 */
 function readDeclaration(
     pluginId: string,
     field: "requires" | "provides",
     keys: readonly CapabilityKey[],
-): ReadonlyMap<symbol, CapabilityKey> {
+): ReadonlySet<CapabilityKey> {
     if (!Array.isArray(keys)) {
         throw new Error(`Plugin '${pluginId}' must declare '${field}' as an array; use [] when empty.`);
     }
-    const declaration = new Map<symbol, CapabilityKey>();
+    const declaration = new Set<CapabilityKey>();
     for (const key of keys) {
-        if (declaration.has(key.token)) {
-            throw new Error(`Plugin '${pluginId}' declares service '${key.id}' more than once in '${field}'.`);
+        if (typeof key !== "string" || !key.trim()) {
+            throw new Error(`Plugin '${pluginId}' must declare non-empty string service IDs in '${field}'.`);
         }
-        declaration.set(key.token, {id: key.id, token: key.token});
+        if (declaration.has(key)) {
+            throw new Error(`Plugin '${pluginId}' declares service '${key}' more than once in '${field}'.`);
+        }
+        declaration.add(key);
     }
     return declaration;
 }

@@ -73,6 +73,8 @@ const bodyEditorService: BodyEditorService = {
     void load;
     return Object.assign(() => {}, {associate() {}, check() {}, withdraw() {}});
   },
+  registerCompletionSource() {return () => {};},
+  registerHighlightSource() {return () => {};},
   getText(fileName, content) {
     void fileName;
     return content;
@@ -388,8 +390,11 @@ const plugin: Plugin = {
 
 // @ts-expect-error ServiceKey<T> preserves the capability interface.
 const wrongDocument: number = context.get(documentKey);
+const documentId: string = documentKey;
+const documentFromId: Document = context.get<Document>(documentId);
 void plugin;
 void wrongDocument;
+void documentFromId;
 void bodyEditorService;
 
 const themeConfig: ThemeConfig = {

@@ -57,7 +57,7 @@ UI 服务拥有当前窗口的交互浮层状态。交互接入插件通过 `uiI
 
 正文格式编辑器的登记句柄也必须交给 `context.track`。目前正文宿主会拒绝在运行中单独撤回格式编辑器，避免正在使用的编辑器和未提交输入被意外销毁；整窗停止仍可释放它。
 
-能力和事件 key 含有一个 `Symbol` token，运行时按 token 查找；`id` 只用于说明和诊断。同一项能力或事件的参与方必须导入契约包中同一个 key 实例。重新调用工厂创建同名 key 会得到不同 token，无法互相匹配；不要为了复用而把 `Symbol` 改成全局注册。
+内置和外部插件都通过稳定的字符串 ID 声明、注册和查询能力。`createServiceKey<T>(id)` 返回该字符串，并让 TypeScript 根据 `T` 推断服务类型。读取能力 ID 时直接使用 key 的值。提供者与使用者采用同一份公开接口和 ID，各自构建时得到相同的标识。外部插件在清单中用同一 ID 声明能力版本或兼容范围。
 
 ```ts
 import { createServiceKey, type Plugin } from "@lodestory/sdk";
@@ -84,7 +84,7 @@ export const clockConsumer: Plugin = {
 };
 ```
 
-事件 key 同样由共享契约模块创建；发布方和订阅方导入同一个实例：
+事件 key 由共享契约模块创建。发布方和订阅方导入同一个实例，运行时按该 key 中的 `Symbol` 匹配。
 
 ```ts
 import { createEventKey, type Plugin } from "@lodestory/sdk";
@@ -375,4 +375,4 @@ pnpm --filter @lodestory/sdk pack
 
 `packages/sdk` 也可单独执行 `npm install`、`npm run build`、`npm pack`。SDK 源码开发时，根目录另开终端运行 `pnpm dev:sdk`，持续更新应用使用的构建产物。
 
-宿主与插件必须共享同一个 SDK 模块实例；插件独立打包时应将 `@lodestory/sdk` 及其子路径保留为外部依赖，避免复制共享 key。本版只提供同一 JavaScript realm 内共用的契约与 key，不负责动态发现/加载外部插件，也不提供跨 realm RPC 或沙箱。
+插件独立打包时将 `@lodestory/sdk` 及其子路径保留为外部依赖，由宿主提供模块实例，确保共享事件 key 和生命周期错误类一致。SDK 的共享能力在同一 JavaScript 环境内通过字符串 ID 取得。外部包的发现和加载由桌面宿主负责。

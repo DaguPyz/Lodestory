@@ -233,7 +233,7 @@ function createFixture() {
       if (key === workbenchKey) return workbench;
       if (key === projectStorageKey) return {getFiles: sessionId => storageFor(sessionId).files};
       if (key === shortcutsKey) return shortcuts;
-      throw new Error(`Unexpected service key: ${key.id}`);
+      throw new Error(`Unexpected service key: ${key}`);
     },
     provide(key, value) { provided.set(key, value); },
     async emit(key, payload) {

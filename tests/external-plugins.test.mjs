@@ -74,7 +74,7 @@ function loaderFixture({mountFailure = false, recordFailure = false, closeFailur
   let stop;
   const plugin = createExternalPluginsPlugin();
   plugin.activate({
-    get(key) {if (!services.has(key)) throw new Error(`unexpected ${key.id}`); return services.get(key);},
+    get(key) {if (!services.has(key)) throw new Error(`unexpected ${key}`); return services.get(key);},
     provide(key, value) {assert.equal(key, externalPluginsKey); service = value;},
     on() {},
     onStop(value) {stop = value;},

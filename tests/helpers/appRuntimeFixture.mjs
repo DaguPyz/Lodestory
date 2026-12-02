@@ -86,10 +86,6 @@ export function fixture() {
   };
 }
 
-export function serviceKey(id) {
-  return Object.freeze({ id, token: Symbol(id) });
-}
-
 export function plugin({ id, requires = [], provides = [], activate, deactivate }) {
   return { id, requires, provides, activate, deactivate };
 }

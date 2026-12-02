@@ -6,6 +6,8 @@ import {prepareCreatePluginPackage} from "../helpers/createPluginPackage.mjs";
 describe("导入脚手架生成的插件包", function () {
   let fixture;
   const paths = [];
+  const capabilityPaths = [];
+  const capabilityId = "com.example/stories@1";
 
   before(async function () {
     this.timeout(180000);
@@ -18,6 +20,8 @@ describe("导入脚手架生成的插件包", function () {
       ["import-failure", ["--frontend"]],
       ["import-page", ["--frontend"]],
       ["import-transaction-failure", ["--frontend"]],
+      ["capability-a-consumer", ["--frontend"]],
+      ["capability-z-provider", ["--frontend"]],
     ]) {
       const generated = fixture.run(["--name", name, ...args]);
       assert.equal(generated.status, 0, generated.stderr);
@@ -86,10 +90,29 @@ export default function createPlugin(): Plugin {
   };
 }`);
       }
+      if (name.startsWith("capability-")) {
+        const isProvider = name === "capability-z-provider";
+        const configPath = path.join(project, "plugin.json");
+        const config = JSON.parse(await readFile(configPath, "utf8"));
+        config.dependencies.requires = isProvider ? [] : [{id: capabilityId, version: "^1.0.0"}];
+        config.dependencies.provides = isProvider ? [{id: capabilityId, version: "1.2.0"}] : [];
+        await writeFile(configPath, JSON.stringify(config, null, 2));
+        const activate = isProvider ? "context.provide(storiesKey, {count: () => 42});"
+          : 'if (context.get(storiesKey).count() !== 42) throw new Error("共享能力返回了错误结果");';
+        await writeFile(path.join(project, "frontend/src/index.tsx"), `import {createServiceKey, type Plugin} from "@lodestory/sdk";
+const storiesKey = createServiceKey<{count(): number}>("${capabilityId}");
+export default function createPlugin(): Plugin {
+  return {id: __LODESTORY_PLUGIN_ID__, requires: ${isProvider ? "[]" : "[storiesKey]"}, provides: ${isProvider ? "[storiesKey]" : "[]"},
+    activate(context) { ${activate} },
+  };
+}`);
+      }
       const built = fixture.runProject(project, "package");
       assert.equal(built.status, 0, built.stderr + built.stdout);
       const [filename] = await readdir(path.join(project, "release"));
-      paths.push(path.join(project, "release", filename));
+      const packagePath = path.join(project, "release", filename);
+      if (name.startsWith("capability-")) capabilityPaths.push(packagePath);
+      else paths.push(packagePath);
     }
   });
 
@@ -333,5 +356,38 @@ export default function createPlugin(): Plugin {
       for (const row of await $$(".plugin-settings-row")) if ((await row.getText()).includes("com.example.import-front")) return true;
       return false;
     }, {timeout: 10000, timeoutMsg: "重新导入后插件没有返回管理列表"});
+  });
+
+  it("两个独立包通过字符串能力 ID 协作，重启后按依赖恢复", async function () {
+    await browser.waitUntil(() => browser.execute(() => !!window.__lodestoryLifecycleTest), {timeout: 30000});
+    const importPackage = filename => browser.execute(file => window.__lodestoryLifecycleTest.importPluginPackage(file), filename);
+    const enable = id => browser.execute(async id => {
+      try {await window.__lodestoryLifecycleTest.enablePlugin(id); return null;}
+      catch (error) {return String(error);}
+    }, id);
+    const consumer = (await importPackage(capabilityPaths[0])).id;
+    assert.match(await enable(consumer), /缺少已启用的所需能力.*com\.example\/stories@1/);
+    const provider = (await importPackage(capabilityPaths[1])).id;
+    assert.equal(await enable(provider), null);
+    assert.equal(await enable(consumer), null);
+
+    await browser.execute(() => window.__lodestoryLifecycleTest.stopRuntime());
+    await browser.execute(() => {window.__beforeCapabilityReload = true;});
+    await browser.refresh();
+    await browser.waitUntil(() => browser.execute((provider, consumer) => {
+      if (window.__beforeCapabilityReload || !window.__lodestoryLifecycleTest) return false;
+      const states = window.__lodestoryLifecycleTest.pluginStatuses();
+      return states[provider]?.state === "enabled" && states[consumer]?.state === "enabled";
+    }, provider, consumer), {timeout: 30000});
+
+    const blocked = await browser.execute(async id => {
+      try {await window.__lodestoryLifecycleTest.uninstallPlugin(id); return null;}
+      catch (error) {return String(error);}
+    }, provider);
+    assert.ok(blocked?.includes(consumer), blocked);
+    await browser.execute(id => window.__lodestoryLifecycleTest.disablePlugin(id), consumer);
+    await browser.execute(id => window.__lodestoryLifecycleTest.uninstallPlugin(id), provider);
+    assert.match(await enable(consumer), /缺少已启用的所需能力/);
+    await browser.execute(id => window.__lodestoryLifecycleTest.uninstallPlugin(id), consumer);
   });
 });

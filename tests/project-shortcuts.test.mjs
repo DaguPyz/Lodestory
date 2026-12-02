@@ -51,7 +51,7 @@ function setup({bindingCleanupError} = {}) {
       if (key === uiKey) return ui;
       if (key === workbenchKey) return workbench;
       if (key === shortcutsKey) return shortcuts;
-      throw new Error(`Unexpected service '${key.id}'.`);
+      throw new Error(`Unexpected service '${key}'.`);
     },
     on(key, listener) { if (!events.has(key)) events.set(key, new Set()); events.get(key).add(listener); return () => { events.get(key).delete(listener); removedEvents.push(key); }; },
     async emit(key, value) { await Promise.all([...(events.get(key) ?? [])].map(listener => listener(value))); },

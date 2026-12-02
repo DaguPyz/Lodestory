@@ -38,12 +38,12 @@ test("workbench can stop cleanly before its startup preparation runs", async () 
   const plugin = createWorkbenchPlugin();
   plugin.activate({
     get(key) {
-      if (key.id === "app/ui") return ui;
-      if (key.id === "app/layout") return layout;
-      if (key.id === "app/error-ui") return {ErrorBoundary: ({children}) => children};
-      if (key.id === "app/window-shell") return {View: ({children}) => children};
-      if (key.id === "app/shortcuts") return shortcuts;
-      throw new Error(`Unexpected service ${key.id}`);
+      if (key === "app/ui") return ui;
+      if (key === "lodestory/layout@0") return layout;
+      if (key === "app/error-ui") return {ErrorBoundary: ({children}) => children};
+      if (key === "app/window-shell") return {View: ({children}) => children};
+      if (key === "app/shortcuts") return shortcuts;
+      throw new Error(`Unexpected service ${key}`);
     },
     provide() {},
     track: contribution => contribution,

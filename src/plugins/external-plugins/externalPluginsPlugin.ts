@@ -3,8 +3,8 @@ import {createElement, type ComponentType, type ReactNode} from "react";
 import {flushSync} from "react-dom";
 import type {Plugin, PluginContext, PluginContribution, PluginStopScope} from "@lodestory/sdk";
 import {externalPluginsKey, type ExternalPluginOptions, type ExternalPluginStatus, type ExternalPluginsService} from "@lodestory/sdk/external-plugins";
-import {layoutExternalCapability, layoutKey, type LayoutContent, type LayoutService} from "@lodestory/sdk/layout";
-import {navigationLayoutExternalCapability, navigationLayoutKey, type NavigationLayoutPage, type NavigationLayoutService} from "@lodestory/sdk/navigation-layout";
+import {layoutKey, type LayoutContent, type LayoutService} from "@lodestory/sdk/layout";
+import {navigationLayoutKey, type NavigationLayoutPage, type NavigationLayoutService} from "@lodestory/sdk/navigation-layout";
 import {errorUiKey} from "@lodestory/sdk/error";
 import {pluginPackagesKey, type DevelopmentPluginBuild, type PreparedPluginPackage} from "@lodestory/sdk/plugin-packages";
 import {pluginRuntimeKey} from "@lodestory/sdk/plugin-runtime";
@@ -27,6 +27,11 @@ type RunningPlugin = {
 type PluginSource = {kind: "installed"; restoring: boolean} | {kind: "development"; build: DevelopmentPluginBuild};
 
 function failureView() {return createElement("p", {role: "alert"}, "插件界面显示失败，请检查该插件。");}
+
+function matchesCapabilities(declared: readonly string[], expected: ReadonlySet<string>) {
+  return declared.length === expected.size && new Set(declared).size === expected.size
+    && declared.every(id => expected.has(id));
+}
 
 function cleanContributions(handles: readonly PluginContribution[]) {
   const errors: unknown[] = [];
@@ -266,14 +271,14 @@ export function createExternalPluginsPlugin(): Plugin {
         let pageStage: ReturnType<typeof stageNavigation> | undefined;
         let child: Plugin | undefined;
         let cleanupOwnedByCore = false;
+        const removeCapabilities: Array<() => void> = [];
         const releaseAssets = () => source.kind === "development"
           ? packages.releaseDevelopmentAssets(source.build.token) : packages.releaseAssets(id);
         try {
           prepared = source.kind === "development"
             ? await packages.prepareDevelopmentBuild(source.build.token) : await packages.prepare(id);
-          if (prepared.provides.length) throw new Error("当前版本尚不支持外部插件提供共享能力。");
-          const contracts = new Map<string, symbol>([[layoutExternalCapability.id, layoutKey.token], [navigationLayoutExternalCapability.id, navigationLayoutKey.token]]);
-          if (prepared.requires.some(key => !contracts.has(key))) throw new Error("插件声明了尚不支持的能力。");
+          const requires = new Set(prepared.requires);
+          const provides = new Set(prepared.provides.map(capability => capability.id));
           if (prepared.backend) backend = await (prepared.backend.type === "process" ? processLoader : libraryLoader).load(prepared.backend.entry);
           if (prepared.frontend) {
             installSharedModules();
@@ -285,13 +290,11 @@ export function createExternalPluginsPlugin(): Plugin {
             if (!child || child.id !== id || !Array.isArray(child.requires) || !Array.isArray(child.provides) || typeof child.activate !== "function") {
               throw new Error("插件入口返回的插件无效，或其 ID 与清单不一致。");
             }
-            const declared = prepared.requires.map(key => contracts.get(key)!);
-            if (child.provides.length || child.requires.length !== declared.length
-                || child.requires.some(key => !declared.includes(key.token))) {
-              throw new Error("插件代码中的能力声明与清单不一致或暂不受支持。");
+            if (!matchesCapabilities(child.requires, requires) || !matchesCapabilities(child.provides, provides)) {
+              throw new Error("插件代码中的能力声明与清单不一致。");
             }
-          } else if (prepared.requires.length) {
-            throw new Error("仅后端插件暂不支持声明前端能力依赖。");
+          } else if (requires.size || provides.size) {
+            throw new Error("声明共享能力的插件必须包含前端入口。");
           }
           if (!active || stopping) throw new Error("插件加载服务正在停止。");
           const owned = ownContributions(id);
@@ -309,9 +312,9 @@ export function createExternalPluginsPlugin(): Plugin {
           };
           const wrapper: Plugin = {
             id,
-            requires: [...(childPlugin?.requires ?? []), externalPluginsKey,
-              ...(prepared.backend ? [prepared.backend.type === "process" ? nativeProcessLoaderKey : nativeLibraryLoaderKey] : [])],
-            provides: [],
+            requires: [...new Set([...requires, externalPluginsKey,
+              ...(prepared.backend ? [prepared.backend.type === "process" ? nativeProcessLoaderKey : nativeLibraryLoaderKey] : [])])],
+            provides: [...provides],
             async activate(pluginContext) {
               cleanupOwnedByCore = true;
               pluginContext.onStop({withdrawOrder: 100, async withdraw() {await instance?.close();}});
@@ -344,11 +347,11 @@ export function createExternalPluginsPlugin(): Plugin {
                   return owned.has(participant) ? participant : pluginContext.track(participant);
                 },
                 get(key) {
-                  if (!childPlugin.requires.some(declared => declared.token === key.token)) {
-                    throw new Error(`插件未声明所需能力：${key.id}`);
+                  if (!requires.has(key) && !provides.has(key)) {
+                    throw new Error(`插件未声明该能力：${key}`);
                   }
-                  if (key.token === layoutKey.token) return contributionStage.service as never;
-                  if (key.token === navigationLayoutKey.token) return navigationStage.service as never;
+                  if (key === layoutKey) return contributionStage.service as never;
+                  if (key === navigationLayoutKey) return navigationStage.service as never;
                   return pluginContext.get(key);
                 },
               };
@@ -357,6 +360,7 @@ export function createExternalPluginsPlugin(): Plugin {
             async deactivate() {
               current.deactivating = true;
               running.delete(id);
+              for (const remove of removeCapabilities) remove();
               owned.pause();
               const errors: unknown[] = [];
               try {await childPlugin?.deactivate?.();} catch (error) {errors.push(error);}
@@ -391,6 +395,7 @@ export function createExternalPluginsPlugin(): Plugin {
               throw error;
             }
           });
+          for (const capability of prepared.provides) removeCapabilities.push(packages.registerCapability(capability));
           running.set(id, current);
           update(id, {state: "enabled", pages: current.pages()});
         } catch (error) {
@@ -489,6 +494,25 @@ export function createExternalPluginsPlugin(): Plugin {
           throw error;
         }
       }
+      async function restoreInstalled() {
+        let pending = (await packages.list()).filter(item => item.enabled && !item.removalPending && !development.owns(item.id));
+        while (pending.length) {
+          const waiting = [];
+          for (const item of pending) {
+            if (!active || stopping) return;
+            if (item.requires?.some(id => !packages.hasCapability(id))) waiting.push(item);
+            else await enable(item.id, {kind: "installed", restoring: true}).catch(() => {});
+          }
+          if (waiting.length === pending.length) {
+            for (const item of waiting) {
+              const missing = item.requires!.filter(id => !packages.hasCapability(id));
+              update(item.id, {state: "error", error: `缺少已启用的所需能力：${missing.join("、")}。`, canRetry: true});
+            }
+            return;
+          }
+          pending = waiting;
+        }
+      }
       function enqueue(work: () => Promise<void>) {
         const operation = queue.then(() => {
           if (!active || stopping) throw new Error("插件加载服务正在停止。");
@@ -531,15 +555,7 @@ export function createExternalPluginsPlugin(): Plugin {
       context.on(pluginsReady, () => {
         if (!isTauri()) return;
         restoreTimer = setTimeout(() => {
-          void enqueue(async () => {
-            const items = await packages.list();
-            for (const item of items) {
-              if (!active || stopping) break;
-              if (item.enabled && !item.removalPending && !development.owns(item.id)) {
-                await enable(item.id, {kind: "installed", restoring: true}).catch(() => {});
-              }
-            }
-          }).catch(error => console.error("恢复插件失败。", error));
+          void enqueue(restoreInstalled).catch(error => console.error("恢复插件失败。", error));
         }, 0);
       });
       context.onStop({

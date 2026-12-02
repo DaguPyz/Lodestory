@@ -95,6 +95,9 @@ function validate(config) {
       seen.add(item.id);
     }
   }
+  if (!config.frontend && (config.dependencies.requires.length || config.dependencies.provides.length)) {
+    throw new Error("声明共享能力的插件必须包含前端入口。");
+  }
 }
 
 function run(command, args) {

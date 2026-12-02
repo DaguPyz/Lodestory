@@ -55,8 +55,8 @@ export type LayoutService = {
   subscribe(listener: () => void): () => void;
 };
 
-/** 同一次装配由一个布局插件提供。 */
-export const layoutKey = createServiceKey<LayoutService>("app/layout");
-
 /** External package declaration for this contract. */
 export const layoutExternalCapability = Object.freeze({id: "lodestory/layout@0", version: "0.1.0"});
+
+/** 同一次装配由一个布局插件提供。 */
+export const layoutKey = createServiceKey<LayoutService>(layoutExternalCapability.id);

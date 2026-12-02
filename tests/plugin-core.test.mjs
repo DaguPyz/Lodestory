@@ -231,7 +231,7 @@ test("duplicate capabilities in either declaration are rejected before activatio
 
 test("missing dependencies prevent activation and the plugin can retry once they are available", async () => {
   const service = createServiceKey("dependency");
-  const sameName = createServiceKey("dependency");
+  const unrelated = createServiceKey("unrelated");
   const core = new EngineCore();
   let activated = false;
   let cleaned = false;
@@ -242,7 +242,7 @@ test("missing dependencies prevent activation and the plugin can retry once they
     activate(context) { activated = true; assert.equal(context.get(service), 42); },
     deactivate() { cleaned = true; },
   };
-  await core.mount({ id: "other-key", requires: [], provides: [sameName], activate(context) { context.provide(sameName, 99); } });
+  await core.mount({ id: "other-key", requires: [], provides: [unrelated], activate(context) { context.provide(unrelated, 99); } });
   await assert.rejects(core.mount(consumer), /Plugin 'consumer' requires service 'dependency', which is not registered/);
   assert.equal(activated, false);
   assert.equal(cleaned, false);
@@ -405,26 +405,14 @@ test("mutating declaration arrays cannot change access permissions or release de
   await core.unmount("provider");
 });
 
-test("capability key mutation cannot change a pending registration or its dependency identity", async () => {
-  const mutable = { id: "service", token: Symbol("service") };
-  const original = { ...mutable };
+test("capability declarations require non-empty string IDs", async () => {
   const core = new EngineCore();
-  await core.mount({
-    id: "provider",
-    requires: [],
-    provides: [mutable],
-    activate(context) {
-      context.provide(mutable, 42);
-      mutable.id = "changed";
-      mutable.token = Symbol("changed");
-    },
-  });
-  assert.equal(core.get(original), 42);
-  assert.throws(() => core.get(mutable), /not registered/);
-  await core.mount({ id: "consumer", requires: [original], provides: [], activate() {} });
-  await assert.rejects(core.unmount("provider"), /required by plugins: 'consumer'/);
-  await core.unmount("consumer");
-  await core.unmount("provider");
+  for (const invalid of ["", "  ", {id: "service"}]) {
+    await assert.rejects(core.mount({
+      id: "provider", requires: [], provides: [invalid],
+      activate() { assert.fail("Invalid declarations must not activate."); },
+    }), /non-empty string service IDs/);
+  }
 });
 
 test("providers cannot be unloaded while a dependent activation is pending", async () => {
@@ -620,7 +608,7 @@ test("batch preflight rejects multiple providers and conflicts with existing plu
   const core = new EngineCore();
   const calls = [];
   const first = { id: "first", requires: [], provides: [service], activate() { calls.push("first"); } };
-  const second = { id: "second", requires: [], provides: [service], activate() { calls.push("second"); } };
+  const second = { id: "second", requires: [], provides: [createServiceKey("shared")], activate() { calls.push("second"); } };
   await assert.rejects(core.mountAll([first, second]), /Service 'shared' has multiple providers: plugins 'first', 'second'/);
   assert.deepEqual(calls, []);
   await core.mount({ id: "existing", requires: [], provides: [service], activate(context) { context.provide(service, 42); } });
@@ -632,13 +620,16 @@ test("batch preflight rejects multiple providers and conflicts with existing plu
   await core.unmount("existing");
 });
 
-test("batch dependency matching uses key identity rather than the display name", async () => {
-  const registered = createServiceKey("same-name");
-  const required = createServiceKey("same-name");
+test("batch dependency matching uses the shared string capability ID", async () => {
+  const registered = createServiceKey("example/shared");
+  const required = createServiceKey("example/shared");
   const core = new EngineCore();
-  const provider = { id: "provider", requires: [], provides: [registered], activate() { assert.fail("Invalid batches must not activate."); } };
-  const consumer = { id: "consumer", requires: [required], provides: [], activate() { assert.fail("Invalid batches must not activate."); } };
-  await assert.rejects(core.mountAll([provider, consumer]), /Plugin 'consumer' requires service 'same-name', which has no provider/);
+  const provider = { id: "provider", requires: [], provides: [registered], activate(context) { context.provide(registered, 42); } };
+  const consumer = { id: "consumer", requires: [required], provides: [], activate(context) { assert.equal(context.get(required), 42); } };
+  await core.mountAll([consumer, provider]);
+  await assert.rejects(core.unmount("provider"), /required by plugins: 'consumer'/);
+  await core.unmountAll();
+  assert.throws(() => core.get(required), /not registered/);
 });
 
 test("cycles report the actual capability chain and exclude blocked downstream plugins", async () => {

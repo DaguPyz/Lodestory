@@ -46,6 +46,7 @@ export type NavigationLayoutService = {
     registerAction(action: NavigationLayoutAction): PluginContribution;
 };
 
-/** 默认实现由应用显式装配；页面插件声明依赖并导入同一个 key。 */
-export const navigationLayoutKey = createServiceKey<NavigationLayoutService>("app/navigation-layout");
 export const navigationLayoutExternalCapability = Object.freeze({id: "lodestory/navigation-layout@0", version: "0.1.0"});
+
+/** 默认实现由应用显式装配；页面插件声明依赖此公开能力。 */
+export const navigationLayoutKey = createServiceKey<NavigationLayoutService>(navigationLayoutExternalCapability.id);

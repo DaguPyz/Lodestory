@@ -19,7 +19,7 @@ export type PackageBridge = Readonly<{
   remove(id: string): Promise<void>;
   readDevelopmentStatus(folder: string): Promise<DevelopmentBuildStatus>;
   stageDevelopmentBuild(folder: string, revision: string, compatibility: Compatibility): Promise<DevelopmentPluginBuild>;
-  prepareDevelopmentBuild(token: string): Promise<PreparedPluginPackage>;
+  prepareDevelopmentBuild(token: string, compatibility: Compatibility): Promise<PreparedPluginPackage>;
   releaseDevelopmentAssets(token: string): Promise<void>;
   discardDevelopmentBuild(token: string): Promise<void>;
   releaseAssets(id: string): Promise<void>;
@@ -44,7 +44,7 @@ const desktopBridge: PackageBridge = {
   remove(id) {return invoke("remove_plugin_package", {id});},
   readDevelopmentStatus(folder) {return invoke("read_plugin_development_status", {folder});},
   stageDevelopmentBuild(folder, revision, compatibility) {return invoke("stage_plugin_development_build", {folder, revision, compatibility});},
-  prepareDevelopmentBuild(token) {return invoke("prepare_plugin_development_build", {token});},
+  prepareDevelopmentBuild(token, compatibility) {return invoke("prepare_plugin_development_build", {token, compatibility});},
   releaseDevelopmentAssets(token) {return invoke("release_plugin_development_assets", {token});},
   discardDevelopmentBuild(token) {return invoke("discard_plugin_development_build", {token});},
   releaseAssets(id) {return invoke("release_plugin_assets", {id});},
@@ -93,6 +93,7 @@ export function createPluginPackagesPlugin(bridge: PackageBridge = desktopBridge
           capabilities.set(registered.id, registered);
           return () => {if (capabilities.get(registered.id) === registered) capabilities.delete(registered.id);};
         },
+        hasCapability(id) {return capabilities.has(id);},
         list() {return run(() => bridge.list());},
         subscribe(listener) {
           if (!active || stopping) return () => {};
@@ -123,7 +124,7 @@ export function createPluginPackagesPlugin(bridge: PackageBridge = desktopBridge
         stageDevelopmentBuild(folder, revision) {
           return run(() => bridge.stageDevelopmentBuild(folder, revision, compatibility()));
         },
-        prepareDevelopmentBuild(token) {return run(() => bridge.prepareDevelopmentBuild(token));},
+        prepareDevelopmentBuild(token) {return run(() => bridge.prepareDevelopmentBuild(token, compatibility()));},
         releaseDevelopmentAssets(token) {
           if (!active) return Promise.reject(new Error("插件包服务已停止。"));
           return bridge.releaseDevelopmentAssets(token);

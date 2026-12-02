@@ -107,7 +107,7 @@ function setup({wrapperError, invokeHandler} = {}) {
       if (key === uiKey) return ui;
       if (key === projectSearchKey) return {registerSource() { return () => {}; }};
       if (key === shortcutsKey) return shortcuts;
-      throw new Error(`Unexpected service '${key.id}'.`);
+      throw new Error(`Unexpected service '${key}'.`);
     },
     on(key, listener) {
       if (!eventListeners.has(key)) eventListeners.set(key, new Set());
@@ -177,9 +177,9 @@ test("project management registers its own navigation and a dialog wrapper indep
   const {projectSearchKey} = f.fixture.requireSdk("@lodestory/sdk/project-search");
   const {shortcutsKey} = f.fixture.requireSdk("@lodestory/sdk/shortcuts");
   const {i18nKey} = f.fixture.requireSdk("@lodestory/sdk/i18n");
-  assert.deepEqual(Array.from(f.plugin.requires, key => key.id),
-    [workbenchKey.id, documentsKey.id, layoutKey.id, uiKey.id, projectSearchKey.id, shortcutsKey.id, i18nKey.id]);
-  assert.deepEqual(Array.from(f.plugin.provides, key => key.id), ["app/project-document-catalog"]);
+  assert.deepEqual(Array.from(f.plugin.requires),
+    [workbenchKey, documentsKey, layoutKey, uiKey, projectSearchKey, shortcutsKey, i18nKey]);
+  assert.deepEqual(Array.from(f.plugin.provides), ["app/project-document-catalog"]);
   f.plugin.activate(f.context);
   assert.equal(f.contributions.length, 1);
   assert.deepEqual({id: f.contributions[0].id, role: f.contributions[0].role}, {id: "project-management.files", role: "navigation"});

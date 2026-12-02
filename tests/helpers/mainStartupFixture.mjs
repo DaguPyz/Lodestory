@@ -480,7 +480,7 @@ export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSe
             ? {
                 ...context,
                 provide(key, value) {
-                  if (key.id === "app/theme") return;
+                  if (key === "app/theme") return;
                   return context.provide(key, value);
                 },
               }

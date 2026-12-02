@@ -8,6 +8,7 @@ const documentSaved = createEventKey<{ documentId: string }>("document/saved");
 
 export const editorPlugin: Plugin = {
   id: "editor",
+  version: "0.1.0",
   requires: [documentKey, configKey],
   provides: [editorKey],
   activate(context) {
@@ -40,9 +41,11 @@ export const editorPlugin: Plugin = {
 };
 
 // @ts-expect-error requires 是必填声明。
-export const missingRequires: Plugin = { id: "missing-requires", provides: [], activate() {} };
+export const missingRequires: Plugin = { id: "missing-requires", version: "0.1.0", provides: [], activate() {} };
 // @ts-expect-error provides 是必填声明。
-export const missingProvides: Plugin = { id: "missing-provides", requires: [], activate() {} };
+export const missingProvides: Plugin = { id: "missing-provides", version: "0.1.0", requires: [], activate() {} };
+// @ts-expect-error version 是必填声明。
+export const missingVersion: Plugin = { id: "missing-version", requires: [], provides: [], activate() {} };
 
 export function mountReadonlyBatch(core: EngineCore): Promise<void> {
   const plugins = [editorPlugin] as const;

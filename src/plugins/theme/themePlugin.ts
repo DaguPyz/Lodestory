@@ -13,6 +13,7 @@ export function createThemePlugin(config: ThemeConfig = themeConfig): Plugin {
 
     return {
         id: "theme",
+        version: "0.1.0",
         requires: [uiKey],
         provides: [themeKey],
 

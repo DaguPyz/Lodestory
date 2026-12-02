@@ -102,6 +102,7 @@ const uiService: UiService = {
 
 const uiHarnessPlugin: Plugin = {
   id: "ui-select-fixture-host",
+  version: "0.1.0",
   requires: [],
   provides: [uiKey],
   activate(context) { context.provide(uiKey, uiService); },
@@ -109,6 +110,7 @@ const uiHarnessPlugin: Plugin = {
 
 const fixtureThemePlugin: Plugin = {
   id: "ui-select-fixture-themes",
+  version: "0.1.0",
   requires: [themeKey],
   provides: [],
   deactivate() {

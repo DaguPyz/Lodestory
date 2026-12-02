@@ -7,6 +7,7 @@ import {PageShell} from "./PageShell";
 export function createWindowShellPlugin(): Plugin {
     return {
         id: "window-shell",
+        version: "0.1.0",
         requires: [themeKey],
         provides: [windowShellKey],
         activate(context) {

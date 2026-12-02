@@ -8,7 +8,7 @@ import {pluginPackagesKey} from "@lodestory/sdk/plugin-packages";
 export function createAlternativeLayoutPlugin(): Plugin {
   let cleanup: (() => void) | undefined;
   return {
-    id: "test-alternative-layout", requires: [uiKey, pluginPackagesKey], provides: [layoutKey],
+    id: "test-alternative-layout", version: "0.1.0", requires: [uiKey, pluginPackagesKey], provides: [layoutKey],
     activate(context) {
       const entries = new Map<string, LayoutContent>();
       const hidden = new Set<string>();

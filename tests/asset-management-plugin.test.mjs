@@ -313,6 +313,7 @@ function persistentFixture() {
     let unregister;
     return {
       id: "project-storage",
+      version: "0.1.0",
       requires: [workbenchKey],
       provides: [projectStorageKey],
       activate(context) {

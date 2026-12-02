@@ -8,6 +8,7 @@ export function createUiInteractionPlugin(): Plugin {
   let cleanup: (() => void) | undefined;
   return {
     id: "ui-interaction",
+    version: "0.1.0",
     requires: [uiKey],
     provides: [uiInteractionKey],
     activate(context) {

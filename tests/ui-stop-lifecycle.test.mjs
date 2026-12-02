@@ -7,11 +7,11 @@ async function setup({guard} = {}) {
   const {service: ui} = await f.mountUi();
   for (const id of ["home", "editor"]) {
     let page;
-    await f.core.mount({id, requires: [f.uiKey], provides: [], activate(context) {
+    await f.core.mount({id, version: "0.1.0", requires: [f.uiKey], provides: [], activate(context) {
       page = context.track(ui.registerPage({id, render: () => null}));
     }, deactivate() {page();}});
   }
-  if (guard) await f.core.mount({id: "guard", requires: [f.uiKey], provides: [], activate(context) {
+  if (guard) await f.core.mount({id: "guard", version: "0.1.0", requires: [f.uiKey], provides: [], activate(context) {
     context.track(ui.registerNavigationGuard({id: "guard", prepare: guard}));
   }});
   await f.notifyReady();
@@ -65,7 +65,7 @@ test("a root wrapper blocks individual unload before any contribution is withdra
   const {service: ui} = await f.mountUi();
   let page;
   let wrapper;
-  await f.core.mount({id: "owner", requires: [f.uiKey], provides: [], activate(context) {
+  await f.core.mount({id: "owner", version: "0.1.0", requires: [f.uiKey], provides: [], activate(context) {
     page = context.track(ui.registerPage({id: "home", render: () => null}));
     wrapper = context.track(ui.addWrapper({id: "fixed", order: 1, wrap: children => children}));
   }, deactivate() {wrapper(); page();}});
@@ -82,11 +82,11 @@ test("all pages belonging to the same plugin are excluded from the fallback and 
   const {service: ui} = await f.mountUi();
   let allow = false;
   const removers = [];
-  await f.core.mount({id: "pages", requires: [f.uiKey], provides: [], activate(context) {
+  await f.core.mount({id: "pages", version: "0.1.0", requires: [f.uiKey], provides: [], activate(context) {
     for (const id of ["one", "two"]) removers.push(context.track(ui.registerPage({id, render: () => null})));
     removers.push(context.track(ui.registerNavigationGuard({id: "owner-guard", prepare: () => allow})));
   }, deactivate() {for (const remove of removers) remove();}});
-  await f.core.mount({id: "fallback", requires: [f.uiKey], provides: [], activate(context) {
+  await f.core.mount({id: "fallback", version: "0.1.0", requires: [f.uiKey], provides: [], activate(context) {
     context.track(ui.registerPage({id: "fallback", render: () => null}));
   }});
   await f.notifyReady();
@@ -104,7 +104,7 @@ test("a rejected active-page transition happens before withdrawing the owner's o
   const f = uiPluginFixture();
   const {service: ui} = await f.mountUi();
   let otherWithdrawn = false;
-  await f.core.mount({id: "owner", requires: [f.uiKey], provides: [], activate(context) {
+  await f.core.mount({id: "owner", version: "0.1.0", requires: [f.uiKey], provides: [], activate(context) {
     context.track(ui.registerPage({id: "one", render: () => null}));
     context.track(ui.registerPage({id: "two", render: () => null}));
     context.track(ui.registerNavigationGuard({id: "veto", prepare: () => false}));
@@ -150,7 +150,7 @@ test("mutating a page descriptor cannot bypass its active-page leave check", asy
   const {service: ui} = await f.mountUi();
   const page = {id: "home", render: () => null};
   let remove;
-  await f.core.mount({id: "owner", requires: [f.uiKey], provides: [], activate(context) {
+  await f.core.mount({id: "owner", version: "0.1.0", requires: [f.uiKey], provides: [], activate(context) {
     remove = context.track(ui.registerPage(page));
   }, deactivate() {remove();}});
   await f.notifyReady();

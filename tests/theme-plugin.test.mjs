@@ -174,7 +174,7 @@ test("selection, notifications, persistence retry and remount preserve saved int
 test("capability conflicts remove the staged wrapper without starting any platform resource", async () => {
   const f = fixture();
   await f.provideUi();
-  await f.core.mount({ id: "existing-theme", requires: [], provides: [f.themeKey], activate(context) { context.provide(f.themeKey, {}); } });
+  await f.core.mount({ id: "existing-theme", version: "0.1.0", requires: [], provides: [f.themeKey], activate(context) { context.provide(f.themeKey, {}); } });
   await assert.rejects(f.core.mount(f.createThemePlugin()), /already registered/);
   assert.equal(f.mediaListeners.size, 0);
   assert.equal(f.channels.length, 0);

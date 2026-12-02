@@ -8,6 +8,7 @@ import {pluginsReady} from "./runtimeEvents";
 type MountedPlugin = {
   /** 插件实例；卸载时调用它的 deactivate 方法。 */
   plugin: Plugin;
+  version: string;
   /** 使上下文失效，阻止卸载后继续操作能力或订阅、发布事件。 */
   revokeContext(): void;
   participants: StopRegistration[];
@@ -140,7 +141,7 @@ export class EngineCore {
         }
     }
 
-    private async mountPrepared({id, plugin, requires, provides}: PluginPlan): Promise<void> {
+    private async mountPrepared({id, version, plugin, requires, provides}: PluginPlan): Promise<void> {
         const owners = new Set<string>();
         for (const key of requires) {
             const ownerId = this.capabilityRegistry.getOwnerId(key);
@@ -256,7 +257,7 @@ export class EngineCore {
             pending.clear();
             activated = true;
             this.mounted.set(id, {
-                plugin, participants, revokeContext: () => {
+                plugin, version, participants, revokeContext: () => {
                     contextActive = false;
                 }
             });
@@ -428,6 +429,10 @@ export class EngineCore {
 
     isMounted(id: string): boolean {
         return this.mounted.has(id);
+    }
+
+    getPluginVersion(id: string): string | undefined {
+        return this.mounted.get(id)?.version;
     }
 }
 

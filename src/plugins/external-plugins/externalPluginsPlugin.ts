@@ -2,7 +2,7 @@ import {convertFileSrc, isTauri} from "@tauri-apps/api/core";
 import {createElement, type ComponentType, type ReactNode} from "react";
 import {flushSync} from "react-dom";
 import type {Plugin, PluginContext, PluginContribution, PluginStopScope} from "@lodestory/sdk";
-import {externalPluginsKey, type ExternalPluginOptions, type ExternalPluginStatus, type ExternalPluginsService} from "@lodestory/sdk/external-plugins";
+import {externalPluginsKey, type ExternalPlugin, type ExternalPluginOptions, type ExternalPluginStatus, type ExternalPluginsService} from "@lodestory/sdk/external-plugins";
 import {layoutKey, type LayoutContent, type LayoutService} from "@lodestory/sdk/layout";
 import {navigationLayoutKey, type NavigationLayoutPage, type NavigationLayoutService} from "@lodestory/sdk/navigation-layout";
 import {errorUiKey} from "@lodestory/sdk/error";
@@ -224,7 +224,7 @@ async function loadStyles(id: string, revision: string, paths: readonly string[]
 export function createExternalPluginsPlugin(): Plugin {
   let cleanup: (() => Promise<void>) | undefined;
   return {
-    id: "external-plugins", requires: [pluginPackagesKey, pluginRuntimeKey, nativeProcessLoaderKey, nativeLibraryLoaderKey, layoutKey, navigationLayoutKey, uiKey, errorUiKey],
+    id: "external-plugins", version: "0.1.0", requires: [pluginPackagesKey, pluginRuntimeKey, nativeProcessLoaderKey, nativeLibraryLoaderKey, layoutKey, navigationLayoutKey, uiKey, errorUiKey],
     provides: [externalPluginsKey],
     activate(context) {
       const packages = context.get(pluginPackagesKey);
@@ -269,7 +269,7 @@ export function createExternalPluginsPlugin(): Plugin {
         let persisted = false;
         let stage: ReturnType<typeof stageLayout> | undefined;
         let pageStage: ReturnType<typeof stageNavigation> | undefined;
-        let child: Plugin | undefined;
+        let child: ExternalPlugin | undefined;
         let cleanupOwnedByCore = false;
         const removeCapabilities: Array<() => void> = [];
         const releaseAssets = () => source.kind === "development"
@@ -312,6 +312,7 @@ export function createExternalPluginsPlugin(): Plugin {
           };
           const wrapper: Plugin = {
             id,
+            version: prepared.version,
             requires: [...new Set([...requires, externalPluginsKey,
               ...(prepared.backend ? [prepared.backend.type === "process" ? nativeProcessLoaderKey : nativeLibraryLoaderKey] : [])])],
             provides: [...provides],

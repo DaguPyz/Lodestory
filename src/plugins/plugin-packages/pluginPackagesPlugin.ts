@@ -65,7 +65,7 @@ export function createPluginPackagesPlugin(bridge: PackageBridge = desktopBridge
     return work;
   }
   return {
-    id: "plugin-packages", requires: [], provides: [pluginPackagesKey],
+    id: "plugin-packages", version: "0.1.0", requires: [], provides: [pluginPackagesKey],
     activate(context) {
       active = true;
       stopping = false;

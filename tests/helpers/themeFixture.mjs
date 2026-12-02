@@ -219,7 +219,7 @@ export function fixture({ saved = null, preference, system = "dark", desktop = t
     async provideThemes(definitions) {
       const removers = [];
       await this.core.mount(definitions ? {
-        id: "test-themes", requires: [contract.themeKey], provides: [],
+        id: "test-themes", version: "0.1.0", requires: [contract.themeKey], provides: [],
         activate(context) {
           for (const definition of definitions) removers.push(context.get(contract.themeKey).registerTheme(definition));
         },
@@ -232,6 +232,7 @@ export function fixture({ saved = null, preference, system = "dark", desktop = t
     async provideUi() {
       await this.core.mount({
         id: "test-ui",
+        version: "0.1.0",
         requires: [],
         provides: [uiContract.uiKey],
         activate(context) {

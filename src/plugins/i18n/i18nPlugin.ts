@@ -67,6 +67,7 @@ export function createI18nPlugin(): Plugin {
   let dispose: (() => Promise<void>) | undefined;
   return {
     id: "i18n",
+    version: "0.1.0",
     requires: [configKey],
     provides: [i18nKey],
     activate(context) {

@@ -52,6 +52,7 @@ function PreviewPage({active}: {active: boolean}) {
 
 const pagesPlugin: Plugin = {
     id: "ui-pages-test",
+    version: "0.1.0",
     requires: [uiKey, errorUiKey],
     provides: [],
     activate(context) {
@@ -105,6 +106,7 @@ const configService: ConfigService = {
 };
 const configPlugin: Plugin = {
     id: "ui-pages-test-config",
+    version: "0.1.0",
     requires: [],
     provides: [configKey],
     activate(context) { context.provide(configKey, configService); },

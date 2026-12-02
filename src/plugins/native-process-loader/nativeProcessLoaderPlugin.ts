@@ -155,6 +155,7 @@ export function createNativeProcessLoaderPlugin(bridge: ProcessBridge = desktopB
   const opening = new Set<Promise<unknown>>();
   return {
     id: "native-process-loader",
+    version: "0.1.0",
     requires: [],
     provides: [nativeProcessLoaderKey],
     activate(context) {

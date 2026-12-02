@@ -48,6 +48,7 @@ export function createAssetManagementPlugin(): Plugin {
 
   return {
     id: "asset-management",
+    version: "0.1.0",
     requires: [layoutKey, workbenchKey, projectStorageKey, contextMenuKey, projectSearchKey, backgroundTasksKey, i18nKey, workbenchTabsKey],
     provides: [assetCatalogKey, assetEditorKey],
     async activate(context) {

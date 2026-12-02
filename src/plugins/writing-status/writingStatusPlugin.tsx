@@ -15,6 +15,7 @@ export function createWritingStatusPlugin(): Plugin {
   let removeContent: (() => void) | undefined;
   return {
     id: "writing-status",
+    version: "0.1.0",
     requires: [workbenchKey, documentsKey, layoutKey, bodyEditorKey, i18nKey],
     provides: [],
     activate(context) {

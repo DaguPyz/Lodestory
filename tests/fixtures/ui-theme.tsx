@@ -130,6 +130,7 @@ const uiService: UiService = {
 
 const uiHarnessPlugin: Plugin = {
   id: "ui-theme-fixture-host",
+  version: "0.1.0",
   requires: [],
   provides: [uiKey],
   activate(context) {
@@ -140,6 +141,7 @@ const uiHarnessPlugin: Plugin = {
 const themeRemovers: (() => void)[] = [];
 const fixtureThemePlugin: Plugin = {
   id: "ui-theme-fixture-colors",
+  version: "0.1.0",
   requires: [themeKey],
   provides: [],
   deactivate() {

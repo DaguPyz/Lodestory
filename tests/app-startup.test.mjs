@@ -98,6 +98,11 @@ test("the entry delegates UI composition and page registration to the plugin cat
   assert.equal(fixture.catalogPluginIds.includes("markdown-editor"), false);
   assert.equal(fixture.catalogPluginIds.includes("rich-text-editor"), false);
   assert.deepEqual(fixture.appPluginsCalls, [[]]);
+  const {pluginRuntimeKey} = fixture.requireSdk("@lodestory/sdk/plugin-runtime");
+  const plugins = fixture.getService(pluginRuntimeKey);
+  for (const id of fixture.catalogPluginIds) {
+    assert.equal(typeof plugins.getPluginVersion(id), "string", id);
+  }
   const {configKey} = fixture.requireSdk("@lodestory/sdk/config");
   const {bodyEditorDefaultEditorsConfig} = fixture.requireSdk("@lodestory/sdk/body-editor");
   assert.deepEqual(Object.fromEntries(Object.entries(
@@ -282,6 +287,7 @@ test("a valid user startup-page override is applied after additional pages regis
       const {uiKey} = requireSdk("@lodestory/sdk/ui");
       return [{
         id: "test-launch-target",
+        version: "0.1.0",
         requires: [uiKey],
         provides: [],
         activate(context) {

@@ -25,6 +25,7 @@ export function createBodyEditorPlugin(): Plugin {
   let removeConfig: (() => void) | undefined;
   return {
     id: "body-editor",
+    version: "0.1.0",
     requires: [workbenchKey, documentsKey, layoutKey, uiKey, configKey, i18nKey, workbenchTabsKey, shortcutsKey],
     provides: [bodyEditorKey],
     activate(context) {

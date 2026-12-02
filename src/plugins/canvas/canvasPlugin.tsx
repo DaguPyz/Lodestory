@@ -9,7 +9,7 @@ import {createCanvasViewport} from "./createCanvasViewport";
 export function createCanvasPlugin(): Plugin {
   let stop: (() => void) | undefined;
   return {
-    id: "canvas", requires: [i18nKey], provides: [canvasKey],
+    id: "canvas", version: "0.1.0", requires: [i18nKey], provides: [canvasKey],
     activate(context) {
       const i18n = context.get(i18nKey);
       function LocalizedSurface(props: CanvasSurfaceProps) {

@@ -18,7 +18,7 @@ export async function createAppRuntime(plugins: readonly Plugin[]): Promise<AppR
   let stopping: Promise<void> | undefined;
   let started = false;
   const lifecycle: Plugin = {
-    id: "app-plugin-runtime", requires: [], provides: [pluginRuntimeKey],
+    id: "app-plugin-runtime", version: "0.1.0", requires: [], provides: [pluginRuntimeKey],
     activate(context) {
       context.provide(pluginRuntimeKey, Object.freeze({
         mount(plugin: Plugin) {
@@ -28,6 +28,9 @@ export async function createAppRuntime(plugins: readonly Plugin[]): Promise<AppR
         unmount(id: string) {
           if (!started || stopping) return Promise.reject(new Error("Plugin runtime is not available."));
           return core.unmount(id);
+        },
+        getPluginVersion(id: string) {
+          return core.getPluginVersion(id);
         },
       }));
     },

@@ -7,10 +7,16 @@ import {
   plugin,
 } from "./helpers/appRuntimeFixture.mjs";
 
-test("the app runtime starts and stops with an empty plugin set", async () => {
+test("the app runtime starts with an empty plugin set and records dynamically mounted versions", async () => {
   const f = loadAppRuntime();
   const runtime = await f.createAppRuntime([]);
   const missing = "missing";
+  const plugins = runtime.get("app/plugin-runtime");
+  assert.equal(plugins.getPluginVersion("app-plugin-runtime"), "0.1.0");
+  await plugins.mount(plugin({id: "example", version: "2.3.4", activate() {}}));
+  assert.equal(plugins.getPluginVersion("example"), "2.3.4");
+  await plugins.unmount("example");
+  assert.equal(plugins.getPluginVersion("example"), undefined);
 
   assert.throws(() => runtime.get(missing), /not registered/);
   const stopping = runtime.stop();

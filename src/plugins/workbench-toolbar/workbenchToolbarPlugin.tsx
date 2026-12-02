@@ -16,6 +16,7 @@ export function createWorkbenchToolbarPlugin(): Plugin {
   let removeParticipant: (() => Promise<void>) | undefined;
   return {
     id: "workbench-toolbar",
+    version: "0.1.0",
     requires: [workbenchKey, uiKey, layoutKey, shortcutsKey, settingsKey, i18nKey],
     provides: [],
     activate(context) {

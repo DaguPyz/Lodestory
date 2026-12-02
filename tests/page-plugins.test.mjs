@@ -87,7 +87,7 @@ function settingsStore(fixture) {
 function temporaryPagePlugin(uiKey) {
   let remove;
   return {
-    id: "test.temporary-page", requires: [uiKey], provides: [],
+    id: "test.temporary-page", version: "0.1.0", requires: [uiKey], provides: [],
     activate(context) { remove = context.get(uiKey).registerPage({id: "test.temporary-page", render: () => null}); },
     deactivate() { remove?.(); },
   };
@@ -118,6 +118,7 @@ async function openWorkbenchProject(workbench, target) {
 function gatePlugin(workbenchKey, gate) {
   return {
     id: "test-workbench-gate",
+    version: "0.1.0",
     requires: [workbenchKey],
     provides: [],
     activate(context) {
@@ -389,7 +390,7 @@ test("a cleanup failure after an approved native close remains visible and is no
 test("project file UI and the independent dialog wrapper connect through the SDK to document workspaces", async () => {
   let sender;
   const fixture = await startFixture({additionalPlugins: () => [{
-    id: "project-management-event-sender", requires: [], provides: [],
+    id: "project-management-event-sender", version: "0.1.0", requires: [], provides: [],
     activate(context) { sender = context; },
   }]});
   const workbench = getWorkbench(fixture);
@@ -477,7 +478,7 @@ test("a failed document save blocks project close and keeps the draft available 
 test("a delayed document reveal request cannot replace a newer selection or its creation directory", async () => {
   let sender;
   const fixture = await startFixture({additionalPlugins: () => [{
-    id: "document-event-sender", requires: [], provides: [],
+    id: "document-event-sender", version: "0.1.0", requires: [], provides: [],
     activate(context) { sender = context; },
   }], invokeHandler(command, args) {
     if (command === "list_documents") return [

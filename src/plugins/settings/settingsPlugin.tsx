@@ -18,6 +18,7 @@ export function createSettingsPlugin(): Plugin {
   let cleanup: (() => Promise<void>) | undefined;
   return {
     id: "settings",
+    version: "0.1.0",
     requires: [uiKey, navigationLayoutKey, themeKey, errorUiKey, configKey, i18nKey],
     provides: [settingsKey],
     activate(context) {

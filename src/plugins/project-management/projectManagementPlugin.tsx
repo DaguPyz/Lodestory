@@ -14,7 +14,7 @@ import "./project-management.css";
 export function createProjectManagementPlugin(): Plugin {
     let cleanup: (() => Promise<void>) | undefined;
     return {
-        id: "project-management", requires: [workbenchKey, documentsKey, layoutKey, uiKey, projectSearchKey, shortcutsKey, i18nKey], provides: [projectDocumentCatalogKey],
+        id: "project-management", version: "0.1.0", requires: [workbenchKey, documentsKey, layoutKey, uiKey, projectSearchKey, shortcutsKey, i18nKey], provides: [projectDocumentCatalogKey],
         activate(context) {
             const workbench = context.get(workbenchKey);
             const documents = context.get(documentsKey);

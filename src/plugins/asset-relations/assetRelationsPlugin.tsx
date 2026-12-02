@@ -23,6 +23,7 @@ export function createAssetRelationsPlugin(): Plugin {
 
   return {
     id: "asset-relations",
+    version: "0.1.0",
     requires: [assetEditorKey, assetCatalogKey, workbenchKey, projectStorageKey],
     provides: [assetRelationsKey],
     activate(context) {

@@ -5,6 +5,7 @@ type Reader = { read(): number };
 const readerKey = createServiceKey<Reader>("example/reader");
 const readerPlugin: Plugin = {
   id: "reader",
+  version: "0.1.0",
   requires: [],
   provides: [readerKey],
   activate(context) {

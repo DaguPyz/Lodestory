@@ -22,6 +22,7 @@ function replacementProvider(sdk, View) {
   const {themeKey} = sdk.requireSdk("@lodestory/sdk/theme");
   return {
     id: "window-shell",
+    version: "0.1.0",
     requires: [themeKey],
     provides: [windowShellKey],
     activate(context) {
@@ -124,6 +125,7 @@ test("startup rollback after a shell consumer fails never mounts the React root"
       const {windowShellKey} = requireSdk("@lodestory/sdk/window-shell");
       return [{
         id: "test.failed-shell-consumer",
+        version: "0.1.0",
         requires: [windowShellKey],
         provides: [],
         activate(context) {

@@ -9,6 +9,7 @@ export function createDocumentSearchPlugin(): Plugin {
     let removeParticipant: (() => Promise<void>) | undefined;
     return {
         id: "document-search",
+        version: "0.1.0",
         requires: [workbenchKey, documentsKey, projectDocumentCatalogKey, bodyEditorKey, projectSearchKey],
         provides: [],
         activate(context) {

@@ -174,6 +174,7 @@ struct DevelopmentWatcherStatus {
 #[serde(rename_all = "camelCase")]
 pub struct PreparedPackage {
     pub id: String,
+    pub version: String,
     pub asset_revision: String,
     pub frontend: Option<PreparedFrontend>,
     pub backend: Option<PreparedBackend>,
@@ -461,6 +462,7 @@ impl PluginPackages {
         );
         Ok(PreparedPackage {
             id: id.to_owned(),
+            version: manifest.version,
             asset_revision: revision,
             frontend,
             backend,
@@ -722,6 +724,7 @@ impl PluginPackages {
             );
         Ok(PreparedPackage {
             id: build.id.clone(),
+            version: build.manifest.version.clone(),
             asset_revision: token.to_owned(),
             frontend,
             backend,
@@ -1762,6 +1765,7 @@ mod tests {
             .prepare_development_build(&first.token, &compatibility())
             .unwrap();
         assert_eq!(prepared_first.id, "com.example.front");
+        assert_eq!(prepared_first.version, "0.1.0");
         assert_eq!(prepared_first.asset_revision, first.token);
         assert_eq!(
             store
@@ -1858,6 +1862,7 @@ mod tests {
         let packages = PluginPackages::new(root.clone());
         let imported = packages.import(&path, &compatibility()).unwrap();
         let prepared = packages.prepare(&imported.id, &compatibility()).unwrap();
+        assert_eq!(prepared.version, imported.version);
         assert_eq!(prepared.frontend.unwrap().entry, "dist/frontend/index.js");
         assert_eq!(
             packages

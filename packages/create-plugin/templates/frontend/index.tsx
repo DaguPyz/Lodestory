@@ -1,12 +1,11 @@
 import {lazy, Suspense} from "react";
-import type {Plugin} from "@lodestory/sdk";
-import type {ExternalPluginOptions} from "@lodestory/sdk/external-plugins";
+import type {ExternalPlugin, ExternalPluginOptions} from "@lodestory/sdk/external-plugins";
 import {layoutKey} from "@lodestory/sdk/layout";
 
 const Panel = lazy(() => import("./Panel"));
 
 /** The build tool substitutes the ID and name from plugin.json. */
-export default function createPlugin(options: ExternalPluginOptions = {}): Plugin {
+export default function createPlugin(options: ExternalPluginOptions = {}): ExternalPlugin {
   const id = __LODESTORY_PLUGIN_ID__;
   let removeContent: (() => void) | undefined;
   return {

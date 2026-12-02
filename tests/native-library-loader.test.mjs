@@ -152,7 +152,7 @@ test("a consumer can use a different implementation of the same SDK capability",
   const key = f.requireSdk("@lodestory/sdk/native-library-loader").nativeLibraryLoaderKey;
   const results = [];
   const consumer = {
-    id: "consumer", requires: [key], provides: [],
+    id: "consumer", version: "0.1.0", requires: [key], provides: [],
     async activate(context) {
       const backend = await context.get(key).load("/trusted/library");
       results.push((await backend.call(request("one"))).result.text);
@@ -165,7 +165,7 @@ test("a consumer can use a different implementation of the same SDK capability",
     async close() {},
   });
   const replacement = {
-    id: "replacement-library-loader", requires: [], provides: [key],
+    id: "replacement-library-loader", version: "0.1.0", requires: [], provides: [key],
     activate(context) {context.provide(key, {async load() {return {
       async call(value) {return {requestId: value.requestId, status: "success", result: value.params};},
       async close() {},

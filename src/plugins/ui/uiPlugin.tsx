@@ -60,6 +60,7 @@ export function createUiPlugin(container?: Element | DocumentFragment, options: 
 
     return {
         id: "ui",
+        version: "0.1.0",
         requires: [errorUiKey, configKey],
         provides: [uiKey],
 

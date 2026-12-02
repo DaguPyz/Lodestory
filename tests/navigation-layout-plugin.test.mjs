@@ -35,6 +35,7 @@ function alternateProvider(sdk, registered, removed = []) {
   let removeCapability;
   return {
     id: "navigation-layout",
+    version: "0.1.0",
     requires: [uiKey, themeKey, windowShellKey, pluginPackagesKey],
     provides: [navigationLayoutKey],
     activate(context) {
@@ -103,6 +104,7 @@ test("a third page adds a sorted navigation entry without changing the layout pl
       const removers = [];
       return [{
         id: "example.third-pages",
+        version: "0.1.0",
         requires: [navigationLayoutKey],
         provides: [],
         activate(context) {
@@ -174,6 +176,7 @@ test("a page registered by a failed plugin activation is removed during startup 
       const {navigationLayoutKey} = requireSdk("@lodestory/sdk/navigation-layout");
       return [{
         id: "example.partial-page",
+        version: "0.1.0",
         requires: [navigationLayoutKey],
         provides: [],
         activate(context) {
@@ -378,6 +381,7 @@ test("a navigation guard rejection preserves the active project and route", asyn
       const {uiKey} = requireSdk("@lodestory/sdk/ui");
       return [{
         id: "example.navigation-guard",
+        version: "0.1.0",
         requires: [uiKey],
         provides: [],
         activate(context) {

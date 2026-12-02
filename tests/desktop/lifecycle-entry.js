@@ -5,6 +5,7 @@ import {layoutKey} from "@lodestory/sdk/layout";
 import {nativeProcessLoaderKey} from "@lodestory/sdk/native-process-loader";
 import {nativeLibraryLoaderKey} from "@lodestory/sdk/native-library-loader";
 import {pluginPackagesKey} from "@lodestory/sdk/plugin-packages";
+import {pluginRuntimeKey} from "@lodestory/sdk/plugin-runtime";
 import {externalPluginsKey} from "@lodestory/sdk/external-plugins";
 import {settingsKey} from "@lodestory/sdk/settings";
 import {uiKey} from "@lodestory/sdk/ui";
@@ -17,6 +18,7 @@ export function installLifecycleTest(runtime) {
   window.__lodestoryLifecycleTest = {
    importPluginPackage(path) {return runtime.get(pluginPackagesKey).importFromPath(path);},
    listPluginPackages() {return runtime.get(pluginPackagesKey).list();},
+   pluginVersion(id) {return runtime.get(pluginRuntimeKey).getPluginVersion(id);},
    enablePlugin(id) {return runtime.get(externalPluginsKey).enable(id);},
    disablePlugin(id) {return runtime.get(externalPluginsKey).disable(id);},
    uninstallPlugin(id) {return runtime.get(externalPluginsKey).uninstall(id);},

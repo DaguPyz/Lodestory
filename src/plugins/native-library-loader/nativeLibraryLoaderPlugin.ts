@@ -106,7 +106,7 @@ export function createNativeLibraryLoaderPlugin(bridge: LibraryBridge = desktopB
     if (failed?.status === "rejected") throw failed.reason;
   }
   return {
-    id: "native-library-loader", requires: [], provides: [nativeLibraryLoaderKey],
+    id: "native-library-loader", version: "0.1.0", requires: [], provides: [nativeLibraryLoaderKey],
     activate(context) {
       active = true;
       stopping = false;

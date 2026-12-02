@@ -50,7 +50,7 @@ function ShortcutListener({children, hasActiveOverlay, handleKeyDown}: {
 export function createShortcutsPlugin(): Plugin {
   let dispose: (() => Promise<void>) | undefined;
   return {
-    id: "shortcuts", requires: [uiKey, uiInteractionKey, configKey, settingsKey], provides: [shortcutsKey],
+    id: "shortcuts", version: "0.1.0", requires: [uiKey, uiInteractionKey, configKey, settingsKey], provides: [shortcutsKey],
     async activate(context) {
       const ui = context.get(uiKey), config = context.get(configKey);
       const interaction = context.get(uiInteractionKey);

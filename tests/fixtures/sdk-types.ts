@@ -111,6 +111,7 @@ const listener: EventListener<DocumentChanged> = ({ documentId, revision }) => {
 declare const context: PluginContext;
 const plugin: Plugin = {
   id: "sdk-types",
+  version: "0.1.0",
   requires: [documentKey, uiKey, errorUiKey, themeKey, layoutKey, navigationLayoutKey, settingsKey, shortcutsKey, windowShellKey, workbenchKey, configKey, projectStorageKey, documentsKey, bodyEditorKey, canvasKey, timelineKey],
   provides: [],
   activate(pluginContext) {

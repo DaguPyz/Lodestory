@@ -15,7 +15,7 @@ type StorageSession = {
 export function createProjectStoragePlugin(): Plugin {
     let cleanup: (() => Promise<void>) | undefined;
     return {
-        id: "project-storage", requires: [workbenchKey], provides: [projectStorageKey],
+        id: "project-storage", version: "0.1.0", requires: [workbenchKey], provides: [projectStorageKey],
         activate(context) {
             const workbench = context.get(workbenchKey);
             const sessions = new Map<string, StorageSession>();

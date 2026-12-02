@@ -85,6 +85,8 @@ export type PluginContext = {
 export type Plugin = {
   /** 插件的唯一标识；EngineCore 用它记录插件、能力和订阅归属。 */
   readonly id: string;
+  /** 此插件自己的语义化版本。 */
+  readonly version: string;
   /** 必需的能力；挂载前须已注册，没有依赖时明确写 []。 */
   readonly requires: readonly CapabilityKey[];
   /** 对外提供的能力；激活结束前须全部注册，没有提供能力时明确写 []。 */

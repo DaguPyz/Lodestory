@@ -8,6 +8,7 @@ export function createBuiltinThemesPlugin(): Plugin {
   const removers: (() => void)[] = [];
   return {
     id: "builtin-themes",
+    version: "0.1.0",
     requires: [themeKey],
     provides: [],
     activate(context) {

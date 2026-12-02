@@ -86,8 +86,8 @@ export function fixture() {
   };
 }
 
-export function plugin({ id, requires = [], provides = [], activate, deactivate }) {
-  return { id, requires, provides, activate, deactivate };
+export function plugin({ id, version = "0.1.0", requires = [], provides = [], activate, deactivate }) {
+  return { id, version, requires, provides, activate, deactivate };
 }
 
 export function loadAppRuntime(f = fixture()) {

@@ -9,7 +9,7 @@ import {ProjectSearch} from "./ProjectSearch";
 export function createProjectSearchPlugin(): Plugin {
   let dispose: (() => void) | undefined;
   return {
-    id: "project-search", requires: [uiKey, workbenchKey, shortcutsKey], provides: [projectSearchKey],
+    id: "project-search", version: "0.1.0", requires: [uiKey, workbenchKey, shortcutsKey], provides: [projectSearchKey],
     activate(context) {
       const ui = context.get(uiKey), workbench = context.get(workbenchKey);
       const shortcuts = context.get(shortcutsKey);

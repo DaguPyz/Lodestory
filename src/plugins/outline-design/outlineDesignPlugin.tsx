@@ -13,6 +13,7 @@ export function createOutlineDesignPlugin(): Plugin {
   let removeContent: (() => void) | undefined;
   return {
     id: "outline-design",
+    version: "0.1.0",
     requires: [layoutKey, workbenchKey, contextMenuKey, timelineKey, i18nKey],
     provides: [],
     activate(context) {

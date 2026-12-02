@@ -16,6 +16,7 @@ export function createDefaultLayoutPlugin(): Plugin {
   let cleanup: (() => void) | undefined;
   return {
     id: "default-layout",
+    version: "0.1.0",
     requires: [uiKey, themeKey, errorUiKey, configKey, pluginPackagesKey, i18nKey],
     provides: [layoutKey],
     activate(context) {

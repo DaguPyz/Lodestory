@@ -5,7 +5,7 @@ import ts from "typescript";
 import { uiPluginFixture } from "./helpers/uiPluginFixture.mjs";
 
 function contributor(f, id, activate, deactivate = () => {}) {
-  return f.core.mount({ id, requires: [f.uiKey], provides: [], activate, deactivate });
+  return f.core.mount({ id, version: "0.1.0", requires: [f.uiKey], provides: [], activate, deactivate });
 }
 
 function manualUiContext(f, motionValue) {
@@ -207,6 +207,7 @@ test("a missing default #root fails EngineCore startup before createRoot and rol
   const f = uiPluginFixture({ documentRoot: null });
   const pagePlugin = {
     id: "page-contributor",
+    version: "0.1.0",
     requires: [f.uiKey],
     provides: [],
     activate(context) {
@@ -1249,7 +1250,7 @@ test("wrapper preparation failure rolls startup back without creating a React ro
   let removePage;
   let removeWrapper;
   const contributorPlugin = {
-    id: "failing-prepare", requires: [f.uiKey], provides: [],
+    id: "failing-prepare", version: "0.1.0", requires: [f.uiKey], provides: [],
     activate(context) {
       const ui = context.get(f.uiKey);
       removePage = ui.registerPage(page("home"));

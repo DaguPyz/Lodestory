@@ -6,6 +6,7 @@ export function createBackgroundTasksPlugin(): Plugin {
   let stop: (() => void) | undefined;
   return {
     id: "background-tasks",
+    version: "0.1.0",
     requires: [],
     provides: [backgroundTasksKey],
     activate(context) {

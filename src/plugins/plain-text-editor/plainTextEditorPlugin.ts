@@ -10,6 +10,7 @@ export function createPlainTextEditorPlugin(): Plugin {
 
   return {
     id: "plain-text-editor",
+    version: "0.1.0",
     requires: [bodyEditorKey, i18nKey],
     provides: [],
     activate(context) {

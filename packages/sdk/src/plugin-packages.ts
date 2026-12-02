@@ -23,6 +23,7 @@ export type ImportedPluginPackage = Readonly<{
 
 export type PreparedPluginPackage = Readonly<{
   id: string;
+  version: string;
   /** Archive digest used to invalidate stale URLs when a package ID is reimported. */
   assetRevision: string;
   frontend: {entry: string; styles: string[]} | null;

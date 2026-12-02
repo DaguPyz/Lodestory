@@ -1,18 +1,26 @@
 import type {Plugin, CapabilityKey} from "@lodestory/sdk";
 
+const semanticVersion = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+
 /** 一次挂载使用的固定声明；保留原插件实例调用生命周期方法。 */
 export type PluginPlan = {
     readonly id: string;
+    readonly version: string;
     readonly plugin: Plugin;
     readonly requires: ReadonlySet<CapabilityKey>;
     readonly provides: ReadonlySet<CapabilityKey>;
 };
 
 export function preparePlugin(plugin: Plugin): PluginPlan {
-    const id = plugin.id;
+    const {id, version} = plugin;
     if (!id.trim()) throw new Error("Plugin id cannot be empty.");
+    const match = typeof version === "string" ? semanticVersion.exec(version) : null;
+    if (!match || match[0] !== version || match[1]?.split(".").some(part => /^0\d+$/.test(part))) {
+        throw new Error(`Plugin '${id}' must declare a valid semantic version.`);
+    }
     return {
         id,
+        version,
         plugin,
         requires: readDeclaration(id, "requires", plugin.requires),
         provides: readDeclaration(id, "provides", plugin.provides),

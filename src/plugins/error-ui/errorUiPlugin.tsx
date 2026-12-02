@@ -9,6 +9,7 @@ const errorUiService: ErrorUiService = Object.freeze({ErrorBoundary, ErrorView})
 export function createErrorUiPlugin(): Plugin {
     return {
         id: "error-ui",
+        version: "0.1.0",
         requires: [],
         provides: [errorUiKey],
 

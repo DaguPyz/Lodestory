@@ -33,6 +33,7 @@ const uiService: UiService = {
 
 const uiHarnessPlugin: Plugin = {
   id: "ui-dialog-fixture-host",
+  version: "0.1.0",
   requires: [],
   provides: [uiKey],
   activate(context) { context.provide(uiKey, uiService); },

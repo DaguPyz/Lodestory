@@ -44,10 +44,10 @@ describe("导入脚手架生成的插件包", function () {
         const config = JSON.parse(await readFile(configPath, "utf8"));
         config.dependencies.requires = [{id: "lodestory/navigation-layout@0", version: "^0.1.0"}];
         await writeFile(configPath, JSON.stringify(config, null, 2));
-        await writeFile(path.join(project, "frontend/src/index.tsx"), `import type {Plugin} from "@lodestory/sdk";
+        await writeFile(path.join(project, "frontend/src/index.tsx"), `import type {ExternalPlugin} from "@lodestory/sdk/external-plugins";
 import {navigationLayoutKey} from "@lodestory/sdk/navigation-layout";
 const testWindow = globalThis as unknown as {__lodestoryTestAllowPluginStop?: boolean};
-export default function createPlugin(): Plugin {
+export default function createPlugin(): ExternalPlugin {
   const removers: Array<() => void> = [];
   return {id: __LODESTORY_PLUGIN_ID__, requires: [navigationLayoutKey], provides: [],
     activate(context) {removers.push(context.track(context.get(navigationLayoutKey).registerPage({
@@ -72,10 +72,10 @@ export default function createPlugin(): Plugin {
           {id: "lodestory/navigation-layout@0", version: "^0.1.0"},
         ];
         await writeFile(configPath, JSON.stringify(config, null, 2));
-        await writeFile(path.join(project, "frontend/src/index.tsx"), `import type {Plugin} from "@lodestory/sdk";
+        await writeFile(path.join(project, "frontend/src/index.tsx"), `import type {ExternalPlugin} from "@lodestory/sdk/external-plugins";
 import {layoutKey} from "@lodestory/sdk/layout";
 import {navigationLayoutKey} from "@lodestory/sdk/navigation-layout";
-export default function createPlugin(): Plugin {
+export default function createPlugin(): ExternalPlugin {
   const removers: Array<() => void> = [];
   return {id: __LODESTORY_PLUGIN_ID__, requires: [layoutKey, navigationLayoutKey], provides: [],
     activate(context) {
@@ -99,9 +99,10 @@ export default function createPlugin(): Plugin {
         await writeFile(configPath, JSON.stringify(config, null, 2));
         const activate = isProvider ? "context.provide(storiesKey, {count: () => 42});"
           : 'if (context.get(storiesKey).count() !== 42) throw new Error("共享能力返回了错误结果");';
-        await writeFile(path.join(project, "frontend/src/index.tsx"), `import {createServiceKey, type Plugin} from "@lodestory/sdk";
+        await writeFile(path.join(project, "frontend/src/index.tsx"), `import {createServiceKey} from "@lodestory/sdk";
+import type {ExternalPlugin} from "@lodestory/sdk/external-plugins";
 const storiesKey = createServiceKey<{count(): number}>("${capabilityId}");
-export default function createPlugin(): Plugin {
+export default function createPlugin(): ExternalPlugin {
   return {id: __LODESTORY_PLUGIN_ID__, requires: ${isProvider ? "[]" : "[storiesKey]"}, provides: ${isProvider ? "[storiesKey]" : "[]"},
     activate(context) { ${activate} },
   };
@@ -173,6 +174,7 @@ export default function createPlugin(): Plugin {
         catch (error) {return String(error);}
       }, item.id);
       assert.equal(result, null, `${item.id}: ${result}`);
+      assert.equal(await browser.execute(id => window.__lodestoryLifecycleTest.pluginVersion(id), item.id), item.version);
     }
     assert.equal(await browser.execute(() => window.__editorBeforeImport === document.querySelector('[aria-label="纯文本正文"]')), true);
     assert.equal(await browser.execute(() => window.__rootBeforeImport === document.querySelector("#root").firstElementChild), true);

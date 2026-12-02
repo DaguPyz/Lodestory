@@ -1,9 +1,12 @@
 import {createServiceKey} from "./ServiceKey.js";
+import type {Plugin} from "./Plugin.js";
 import type {NativeProcessRequest, NativeProcessResponse} from "./native-process-loader.js";
 
 /** A plugin's own backend; both native forms use the same request and response. */
 export type PluginBackend = {call(request: NativeProcessRequest): Promise<NativeProcessResponse>};
 export type ExternalPluginOptions = {readonly backend?: PluginBackend};
+/** An external frontend supplies the lifecycle. The host reads its version from the package manifest. */
+export type ExternalPlugin = Omit<Plugin, "version">;
 export type ExternalPluginStatus = {
   readonly state: "loading" | "enabled" | "disabling" | "disabled" | "uninstalling" | "error" | "stop-error" | "uninstall-error";
   readonly error?: string;

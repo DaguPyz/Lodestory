@@ -86,6 +86,7 @@ export function createTimelinePlugin(): Plugin {
 
   return {
     id: "timeline",
+    version: "0.1.0",
     requires: [layoutKey, workbenchKey, projectStorageKey, canvasKey, contextMenuKey, assetCatalogKey, projectSearchKey, i18nKey, workbenchTabsKey],
     provides: [timelineKey],
     activate(context) {

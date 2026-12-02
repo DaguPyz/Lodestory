@@ -244,6 +244,7 @@ export function uiPluginFixture({ container = {}, documentRoot = createDocumentR
   };
   const createConfigPlugin = () => ({
     id: "test-config",
+    version: "0.1.0",
     requires: [],
     provides: [configKey],
     activate(context) { context.provide(configKey, configService); },

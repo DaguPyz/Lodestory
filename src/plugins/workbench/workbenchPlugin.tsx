@@ -18,6 +18,7 @@ export function createWorkbenchPlugin(): Plugin {
   let cleanup: (() => Promise<void>) | undefined;
   return {
     id: "workbench",
+    version: "0.1.0",
     requires: [uiKey, layoutKey, themeKey, errorUiKey, windowShellKey, shortcutsKey],
     provides: [workbenchKey],
     activate(context) {

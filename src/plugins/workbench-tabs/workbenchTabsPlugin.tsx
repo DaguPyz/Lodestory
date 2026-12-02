@@ -17,6 +17,7 @@ export function createWorkbenchTabsPlugin(): Plugin {
   let removeCapability: (() => void) | undefined;
   return {
     id: "workbench-tabs",
+    version: "0.1.0",
     requires: [workbenchKey, layoutKey, contextMenuKey, i18nKey, pluginPackagesKey],
     provides: [workbenchTabsKey],
     activate(context) {

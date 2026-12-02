@@ -14,6 +14,7 @@ export function createNavigationLayoutPlugin(): Plugin {
 
     return {
         id: "navigation-layout",
+        version: "0.1.0",
         requires: [uiKey, themeKey, windowShellKey, pluginPackagesKey, i18nKey],
         provides: [navigationLayoutKey],
         activate(context) {

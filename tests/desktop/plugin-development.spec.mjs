@@ -57,6 +57,8 @@ describe("插件开发模式", function () {
     assert.equal(imported.id, pluginId);
     await browser.execute(id => window.__lodestoryLifecycleTest.enablePlugin(id), pluginId);
     await browser.waitUntil(() => browser.execute(id => window.__lodestoryLifecycleTest.pluginStatuses()[id]?.state === "enabled", pluginId), {timeout: 25000});
+    const mountedVersion = () => browser.execute(id => window.__lodestoryLifecycleTest.pluginVersion(id), pluginId);
+    assert.equal(await mountedVersion(), imported.version);
 
     phase = "opening project and making a dirty draft";
     projectParent = path.join(fixture.directory, "projects");
@@ -119,10 +121,15 @@ describe("插件开发模式", function () {
     assert.notEqual(responsivePanel, updatedPanel, "后端请求函数应包含预期修改点");
     await writeFile(panelPath, responsivePanel);
     await writeFile(protocolPath, updatedProtocol);
+    const configPath = path.join(project, "plugin.json");
+    const config = JSON.parse(await readFile(configPath, "utf8"));
+    config.version = "0.2.0-dev.1";
+    await writeFile(configPath, JSON.stringify(config, null, 2));
 
     phase = "waiting for frontend and backend hot reload";
     const hotRevision = await waitForDevelopment(snapshot => snapshot?.state === "running"
       && snapshot.revision !== initialRevision, 25000);
+    assert.equal(await mountedVersion(), config.version);
     await browser.waitUntil(async () => (await $(panelSelector).getText()).includes("前端已热更新"), {timeout: 25000});
     await clickAndWaitForBackend(panelSelector, "开发版后端已收到请求");
     await assertDocumentPreserved(editor);
@@ -161,6 +168,7 @@ describe("插件开发模式", function () {
     const {snapshot: stoppedSnapshot} = await browser.execute(() => ({snapshot: window.__lodestoryLifecycleTest.developmentSnapshot()}));
     assert.equal(stoppedSnapshot, null);
     await browser.waitUntil(() => browser.execute(id => window.__lodestoryLifecycleTest.pluginStatuses()[id]?.state === "enabled", pluginId), {timeout: 25000});
+    assert.equal(await mountedVersion(), imported.version);
     const restoredPanel = await $(panelSelector);
     await browser.waitUntil(async () => (await restoredPanel.getText()).includes("在这里开发你的界面。"), {timeout: 25000});
     await clickAndWaitForBackend(panelSelector, "后端已收到请求");

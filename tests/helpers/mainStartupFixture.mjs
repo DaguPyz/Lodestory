@@ -346,6 +346,7 @@ export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSe
         createErrorUiPlugin() {
           return {
             id: "error-ui",
+            version: "0.1.0",
             requires: [],
             provides: [errorUiKey],
             activate(context) {
@@ -518,7 +519,7 @@ export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSe
           const { themeKey } = sdk.requireSdk("@lodestory/sdk/theme");
           const removers = [];
           plugins.push({
-            id: "test-custom-themes", requires: [themeKey], provides: [],
+            id: "test-custom-themes", version: "0.1.0", requires: [themeKey], provides: [],
             activate(context) { for (const theme of themeDefinitions) removers.push(context.get(themeKey).registerTheme(theme)); },
             deactivate() { for (const remove of removers.splice(0).reverse()) remove(); },
           });

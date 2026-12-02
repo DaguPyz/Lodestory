@@ -239,7 +239,7 @@ test("outline navigation switches independently while preserving editor contents
   const core = f.createdCores.at(-1);
   let removeDynamic;
   await core.mount({
-    id: "example.dynamic-layout", requires: [layoutKey], provides: [],
+    id: "example.dynamic-layout", version: "0.1.0", requires: [layoutKey], provides: [],
     activate(context) {
       removeDynamic = context.get(layoutKey).registerContent(content("example.dynamic", "auxiliary", 99));
     },
@@ -255,7 +255,7 @@ test("outline navigation switches independently while preserving editor contents
     "removing the dynamic contribution keeps the existing UI root mounted");
   let removeFailed;
   await assert.rejects(core.mount({
-    id: "example.failed-layout", requires: [layoutKey], provides: [],
+    id: "example.failed-layout", version: "0.1.0", requires: [layoutKey], provides: [],
     activate(context) {
       removeFailed = context.get(layoutKey).registerContent(content("example.failed", "auxiliary", 99));
       throw new Error("activation failed");
@@ -366,7 +366,7 @@ test("another provider of layoutKey receives the editor contributions and is inj
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
   };
   const f = createMainFixture({layoutFactory: ({layoutKey}) => ({
-    id: "other-layout", requires: [], provides: [layoutKey],
+    id: "other-layout", version: "0.1.0", requires: [], provides: [layoutKey],
     activate(context) { context.provide(layoutKey, service); },
   })});
   f.start(); await flushStartup();

@@ -11,6 +11,7 @@ export function createContextMenuPlugin(): Plugin {
 
     return {
         id: "context-menu",
+        version: "0.1.0",
         requires: [uiKey],
         provides: [contextMenuKey],
 

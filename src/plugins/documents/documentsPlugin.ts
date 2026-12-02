@@ -17,7 +17,7 @@ type ManagedSession = {
 export function createDocumentsPlugin(): Plugin {
   let cleanup: (() => Promise<void>) | undefined;
   return {
-    id: "documents", requires: [workbenchKey, projectStorageKey, shortcutsKey], provides: [documentsKey],
+    id: "documents", version: "0.1.0", requires: [workbenchKey, projectStorageKey, shortcutsKey], provides: [documentsKey],
     activate(context) {
       const workbench = context.get(workbenchKey);
       const storage = context.get(projectStorageKey);

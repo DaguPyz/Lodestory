@@ -10,7 +10,7 @@ export const CONFIG_STORAGE_KEY = "lodestory.config-overrides";
 export function createConfigPlugin(): Plugin {
   let cleanup: (() => Promise<void>) | undefined;
   return {
-    id: "config", requires: [], provides: [configKey],
+    id: "config", version: "0.1.0", requires: [], provides: [configKey],
     activate(context) {
       let saved: Record<string, unknown> = {};
       try {

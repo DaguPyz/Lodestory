@@ -15,7 +15,7 @@ test("a close requested during startup waits until plugins have started and then
   let activating = false;
   let stopped = false;
   const fixture = createMainFixture({additionalPlugins: [{
-    id: "test-slow-start", requires: [], provides: [],
+    id: "test-slow-start", version: "0.1.0", requires: [], provides: [],
     async activate(context) {
       activating = true;
       context.onStop({withdraw() {stopped = true;}});
@@ -41,7 +41,7 @@ test("a close pending during failed startup is cancelled and its listener is rem
   const gate = deferred();
   let activating = false;
   const fixture = createMainFixture({additionalPlugins: [{
-    id: "test-failed-start", requires: [], provides: [],
+    id: "test-failed-start", version: "0.1.0", requires: [], provides: [],
     async activate() {activating = true; await gate.promise; throw new Error("启动失败");},
   }]});
   fixture.start();
@@ -61,7 +61,7 @@ test("a native close waits for plugin withdrawal and rejects concurrent close re
   const gate = deferred();
   let withdrawalStarted = false;
   const fixture = await startWith({
-    id: "test-slow-stop", requires: [], provides: [],
+    id: "test-slow-stop", version: "0.1.0", requires: [], provides: [],
     activate(context) {context.onStop({async withdraw() {withdrawalStarted = true; await gate.promise;}});},
   });
   let finished = false;
@@ -79,7 +79,7 @@ test("a native close waits for plugin withdrawal and rejects concurrent close re
 test("a failed withdrawal leaves a recovery action that retries and then closes the window", async () => {
   let attempts = 0;
   const fixture = await startWith({
-    id: "test-retry-stop", requires: [], provides: [],
+    id: "test-retry-stop", version: "0.1.0", requires: [], provides: [],
     activate(context) {context.onStop({withdraw() {if (++attempts === 1) throw new Error("后端仍在保存");}});},
   });
   assert.equal((await fixture.requestWindowClose()).prevented, true);
@@ -97,7 +97,7 @@ test("a failed withdrawal leaves a recovery action that retries and then closes 
 
 test("a deactivation error is shown and requires a separate action to close", async () => {
   const fixture = await startWith({
-    id: "test-failed-deactivation", requires: [], provides: [], activate() {},
+    id: "test-failed-deactivation", version: "0.1.0", requires: [], provides: [], activate() {},
     deactivate() {throw new Error("清理失败");},
   });
   assert.equal((await fixture.requestWindowClose()).prevented, true);
@@ -111,7 +111,7 @@ test("a deactivation error is shown and requires a separate action to close", as
 });
 
 test("a native window destruction error remains visible and can be retried", async () => {
-  const fixture = await startWith({id: "test-window-destroy", requires: [], provides: [], activate() {}});
+  const fixture = await startWith({id: "test-window-destroy", version: "0.1.0", requires: [], provides: [], activate() {}});
   fixture.faults.destroyError = new Error("窗口关闭失败");
   assert.equal((await fixture.requestWindowClose()).prevented, true);
   assert.match(fixture.body.children[0].children[1].textContent, /窗口关闭失败/);

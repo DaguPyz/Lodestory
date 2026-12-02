@@ -5,5 +5,7 @@ import type {Plugin} from "./Plugin.js";
 export type PluginRuntimeService = {
   mount(plugin: Plugin): Promise<void>;
   unmount(id: string): Promise<void>;
+  /** The version recorded when the plugin mounted. */
+  getPluginVersion(id: string): string | undefined;
 };
 export const pluginRuntimeKey = createServiceKey<PluginRuntimeService>("app/plugin-runtime");

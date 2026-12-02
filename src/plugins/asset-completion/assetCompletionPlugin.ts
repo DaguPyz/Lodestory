@@ -7,6 +7,7 @@ export function createAssetCompletionPlugin(): Plugin {
   let unregister: (() => Promise<void>) | undefined;
   return {
     id: "asset-completion",
+    version: "0.1.0",
     requires: [assetCatalogKey, bodyEditorKey, workbenchKey],
     provides: [],
     activate(context) {

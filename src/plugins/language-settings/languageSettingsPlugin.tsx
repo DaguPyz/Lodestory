@@ -27,7 +27,7 @@ function LanguageSettings({i18n}: {i18n: I18nService}) {
 export function createLanguageSettingsPlugin(): Plugin {
   let removeSection: (() => void) | undefined;
   return {
-    id: "language-settings", requires: [settingsKey, i18nKey], provides: [],
+    id: "language-settings", version: "0.1.0", requires: [settingsKey, i18nKey], provides: [],
     activate(context) {
       const i18n = context.get(i18nKey);
       const settings = context.get(settingsKey);

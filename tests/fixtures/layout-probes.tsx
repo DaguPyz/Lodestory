@@ -16,7 +16,7 @@ function Probe({active, role}: {active: boolean; role: string}) {
 export function createLayoutProbesPlugin(): Plugin {
   const removers: (() => void)[] = [];
   return {
-    id: "test-layout-probes", requires: [layoutKey], provides: [],
+    id: "test-layout-probes", version: "0.1.0", requires: [layoutKey], provides: [],
     activate(context) {
       for (const role of ["main", "navigation", "auxiliary", "actions", "status"] satisfies LayoutRole[]) {
         removers.push(context.get(layoutKey).registerContent({

@@ -139,7 +139,7 @@ test("automatic catalog cleanup follows plugin rollback and withdrawal", async t
   t.after(() => { stopBlocked = false; return runtime.stop(); });
 
   const plugin = {
-    id: "catalog-probe", requires: [], provides: [],
+    id: "catalog-probe", version: "0.1.0", requires: [], provides: [],
     async activate(context) {
       assert.equal(translate(), "Probe");
       context.onStop({

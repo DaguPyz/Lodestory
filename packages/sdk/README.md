@@ -12,8 +12,8 @@ Lodestory 插件使用的共享契约包，提供插件生命周期类型、能�
 - `@lodestory/sdk/settings`：设置分类贡献与打开弹框的契约，以及共享 `settingsKey`。
 - `@lodestory/sdk/i18n` 提供应用语言、插件词表、翻译快照和共享 `i18nKey`。
 - `@lodestory/sdk/plugin-packages`：本地插件包导入、安装记录、文件移除、开发产物校验与暂存，以及共享 `pluginPackagesKey`。
-- `@lodestory/sdk/external-plugins`：外部插件启用、停用、卸载和开发模式的操作及状态。插件工厂可从 `ExternalPluginOptions.backend` 调用自身后端。
-- `@lodestory/sdk/plugin-runtime`：宿主通用的运行中插件激活和停用能力。
+- `@lodestory/sdk/external-plugins`：外部插件启用、停用、卸载和开发模式的操作及状态，以及前端入口类型 `ExternalPlugin`。插件工厂可从 `ExternalPluginOptions.backend` 调用自身后端。
+- `@lodestory/sdk/plugin-runtime`：宿主通用的运行中插件激活、停用和版本查询能力。
 - `@lodestory/sdk/window-shell`：窗口外壳属性与服务类型，以及共享单例 `windowShellKey`。
 - `@lodestory/sdk/error`：错误边界服务与共享单例 `errorUiKey`。
 - `@lodestory/sdk/layout`：内容用途、登记描述、布局视图、快照和服务类型，以及共享单例 `layoutKey`。
@@ -60,6 +60,8 @@ UI 服务拥有当前窗口的交互浮层状态。交互接入插件通过 `uiI
 
 内置和外部插件都通过稳定的字符串 ID 声明、注册和查询能力。`createServiceKey<T>(id)` 返回该字符串，并让 TypeScript 根据 `T` 推断服务类型。读取能力 ID 时直接使用 key 的值。提供者与使用者采用同一份公开接口和 ID，各自构建时得到相同的标识。外部插件在清单中用同一 ID 声明能力版本或兼容范围。
 
+每个挂载的插件都有独立的语义化版本。内置插件在 `Plugin.version` 中维护它。外部插件的版本来自包清单，前端工厂返回 `ExternalPlugin`。运行时服务的 `getPluginVersion(id)` 返回挂载时记录的版本。
+
 ```ts
 import { createServiceKey, type Plugin } from "@lodestory/sdk";
 
@@ -68,6 +70,7 @@ export const clockKey = createServiceKey<Clock>("example/clock");
 
 export const clockProvider: Plugin = {
   id: "example.clock",
+  version: "0.1.0",
   requires: [],
   provides: [clockKey],
   activate(context) {
@@ -77,6 +80,7 @@ export const clockProvider: Plugin = {
 
 export const clockConsumer: Plugin = {
   id: "example.consumer",
+  version: "0.1.0",
   requires: [clockKey],
   provides: [],
   activate(context) {
@@ -94,6 +98,7 @@ export const savedEvent = createEventKey<{ documentId: string }>("example/docume
 
 export const observer: Plugin = {
   id: "example.observer",
+  version: "0.1.0",
   requires: [],
   provides: [],
   activate(context) {
@@ -124,6 +129,7 @@ let removeConfig: (() => void) | undefined;
 let removeListener: (() => void) | undefined;
 export const editorPlugin: Plugin = {
   id: "example.editor",
+  version: "0.1.0",
   requires: [configKey],
   provides: [],
   activate(context) {
@@ -174,6 +180,7 @@ let removePage: (() => void) | undefined;
 
 export const pagePlugin: Plugin = {
   id: "example.page",
+  version: "0.1.0",
   requires: [uiKey],
   provides: [],
   activate(context) {
@@ -201,6 +208,7 @@ import { themeKey } from "@lodestory/sdk/theme";
 let removeTheme: (() => void) | undefined;
 export const inkThemePlugin: Plugin = {
   id: "example.ink",
+  version: "0.1.0",
   requires: [themeKey],
   provides: [],
   activate(context) {
@@ -303,6 +311,7 @@ import { workbenchKey } from "@lodestory/sdk/workbench";
 let removeParticipant: (() => Promise<void>) | undefined;
 export const editorPlugin: Plugin = {
   id: "example.editor",
+  version: "0.1.0",
   requires: [documentsKey, workbenchKey],
   provides: [],
   activate(context) {

@@ -14,6 +14,7 @@ export function createWelcomePlugin(): Plugin {
 
     return {
         id: "welcome",
+        version: "0.1.0",
         requires: [navigationLayoutKey, themeKey, errorUiKey, workbenchKey, i18nKey],
         provides: [],
 

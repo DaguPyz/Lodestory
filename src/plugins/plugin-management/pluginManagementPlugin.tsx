@@ -9,7 +9,7 @@ import {PluginSettings} from "./PluginSettings";
 export function createPluginManagementPlugin(): Plugin {
   let removeSection: (() => void) | undefined;
   return {
-    id: "plugin-management", requires: [settingsKey, pluginPackagesKey, externalPluginsKey, uiKey], provides: [],
+    id: "plugin-management", version: "0.1.0", requires: [settingsKey, pluginPackagesKey, externalPluginsKey, uiKey], provides: [],
     activate(context) {
       const packages = context.get(pluginPackagesKey);
       const plugins = context.get(externalPluginsKey);

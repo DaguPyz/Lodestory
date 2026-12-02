@@ -138,20 +138,24 @@ test("asset schema sessions own their stores, guard project leave, and release r
     "the navigation view receives the shared context-menu service through its declared capability");
   initialNavigationProps.onOpenTypes();
   assert.ok(layout.getSnapshot().shownIds.includes(main.id));
-  initialNavigationProps.onOpenAssets();
+  const opened = await openReadyProject(workbench, project);
+  const session = opened.session;
+  assert.equal(initialNavigationProps.onOpenAssetList(session.id, null), true);
   assert.ok(layout.getSnapshot().shownIds.includes(assets.id));
   const mainProps = main.render({active: true}).props;
   assert.strictEqual(mainProps.contextMenus, contextMenus,
     "the template editor receives the same context-menu service instance");
-  assert.equal(typeof mainProps.onOpenAssets, "function", "template settings can return to the scoped object list");
-  mainProps.onOpenAssets();
+  layout.show(main.id);
+  assert.equal(mainProps.onOpenAssetList(session.id, null), true, "template settings can return to the scoped object list");
   assert.ok(layout.getSnapshot().shownIds.includes(assets.id));
+  const tabs = layout.getSnapshot().contents.find(({id}) => id === "workbench-tabs.tabs").render({active: true}).props.store;
+  assert.deepEqual(Array.from(tabs.getSnapshot().tabs, tab => tab.title), ["未分类对象"]);
+  assert.equal(await tabs.close([tabs.getSnapshot().activeKey]), true);
+  assert.ok(!layout.getSnapshot().shownIds.includes(assets.id), "closing the only list tab hides its main content");
   const assetsProps = assets.render({active: true}).props;
   assert.strictEqual(assetsProps.contextMenus, contextMenus,
     "the object editor receives the same context-menu service instance");
 
-  const opened = await openReadyProject(workbench, project);
-  const session = opened.session;
   const navProps = navigation.render({active: true}).props;
   const resource = navProps.sessions.get(session.id);
   assert.ok(resource);
@@ -695,7 +699,7 @@ test("template navigation renders saved colors while preserving selection", () =
   const workbenchSnapshot = {session, active: true, busy: false};
   const props = {workbench: {getSnapshot: () => workbenchSnapshot, subscribe: () => () => {}},
     sessions: new Map([[session.id, {store, editing: new Set()}]]), active: true,
-    contextMenus: {Region: function Region() {}}, onOpenTypes() {}, onOpenAssets() {}};
+    contextMenus: {Region: function Region() {}}, onOpenTypes() {}, onOpenAssetList() {}};
   const outer = f.withHooks({}, () => AssetTypeNavigation(props));
   const tree = f.withHooks({}, () => outer.type(outer.props));
   const colored = findReactElement(tree, el => el.type === "button" && el.props["aria-label"] === "人物，0 个对象");
@@ -722,7 +726,7 @@ test("template ordering stays enabled during its own save while other edits stay
   const workbenchSnapshot = {session, active: true, busy: false};
   const props = {workbench: {getSnapshot: () => workbenchSnapshot, subscribe: () => () => {}},
     sessions: new Map([[session.id, {store, editing: new Set()}]]), active: true,
-    contextMenus: {Region: function Region({children}) { return children; }}, onOpenTypes() {}, onOpenAssets() {}};
+    contextMenus: {Region: function Region({children}) { return children; }}, onOpenTypes() {}, onOpenAssetList() {}};
   const outer = f.withHooks({}, () => AssetTypeEditor(props));
   const tree = f.withHooks({}, () => outer.type(outer.props));
   const orderButtons = findReactElement(tree, element => element.type?.name === "OrderButtons"
@@ -789,6 +793,11 @@ test("object view and search stay local while filtering both list modes", () => 
   const resources = new Map([[currentSession.id, createResource(typeOne.id)]]);
   const props = {
     workbench, sessions: resources, active: true, onOpenTypes() {},
+    onOpenAsset: (sessionId, id) => resources.get(sessionId).store.selectAsset(id),
+    onOpenAssetList: (sessionId, typeId) => {
+      const {store} = resources.get(sessionId);
+      return store.selectType(typeId) && store.selectAsset(null);
+    },
     contextMenus: {Region: function Region() {}},
     assetEditor: createAssetEditorPanels(remove => remove()).service,
   };
@@ -929,7 +938,7 @@ test("template navigation right-click deletion targets the chosen template and c
   const workbenchSnapshot = {session, active: true, busy: false};
   const props = {workbench: {getSnapshot: () => workbenchSnapshot, subscribe: () => () => {}},
     sessions: new Map([[session.id, resource]]), active: true,
-    contextMenus: {Region: function Region() {}}, onOpenTypes() {}, onOpenAssets() {}};
+    contextMenus: {Region: function Region() {}}, onOpenTypes() {}, onOpenAssetList() {}};
   const outerHooks = {};
   const navigationHooks = {};
   function render() {
@@ -987,6 +996,8 @@ test("object list right-click deletion targets objects in both list and card vie
     const workbenchSnapshot = {session, active: true, busy: false};
     const props = {workbench: {getSnapshot: () => workbenchSnapshot, subscribe: () => () => {}},
       sessions: new Map([[session.id, resource]]), active: true, onOpenTypes() {},
+      onOpenAsset: (_sessionId, id) => store.selectAsset(id),
+      onOpenAssetList: () => store.selectAsset(null),
       contextMenus: {Region: function Region() {}}, assetEditor: createAssetEditorPanels(remove => remove()).service};
     const editorHooks = {};
     const recordHooks = {};

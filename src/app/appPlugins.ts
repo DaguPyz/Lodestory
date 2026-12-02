@@ -24,7 +24,7 @@ import {createTimelinePlugin} from "../plugins/timeline/timelinePlugin";
 import {createBodyEditorPlugin} from "../plugins/body-editor/bodyEditorPlugin";
 import {createPlainTextEditorPlugin} from "../plugins/plain-text-editor/plainTextEditorPlugin";
 import {createAssetCompletionPlugin} from "../plugins/asset-completion/assetCompletionPlugin";
-import {createDocumentTabsPlugin} from "../plugins/document-tabs/documentTabsPlugin";
+import {createWorkbenchTabsPlugin} from "../plugins/workbench-tabs/workbenchTabsPlugin";
 import {createWritingStatusPlugin} from "../plugins/writing-status/writingStatusPlugin";
 import {createWorkbenchToolbarPlugin} from "../plugins/workbench-toolbar/workbenchToolbarPlugin";
 import {createConfigPlugin} from "../plugins/config/configPlugin";
@@ -57,6 +57,7 @@ export function createAppPlugins(): readonly Plugin[] {
         createNavigationLayoutPlugin(),
         createDefaultLayoutPlugin(),
         createWorkbenchPlugin(),
+        createWorkbenchTabsPlugin(),
         createProjectSearchPlugin(),
         createProjectStoragePlugin(),
         createBackgroundTasksPlugin(),
@@ -73,7 +74,6 @@ export function createAppPlugins(): readonly Plugin[] {
         createPlainTextEditorPlugin(),
         createAssetCompletionPlugin(),
         createDocumentSearchPlugin(),
-        createDocumentTabsPlugin(),
         createWritingStatusPlugin(),
         createWorkbenchToolbarPlugin(),
         createWelcomePlugin(),

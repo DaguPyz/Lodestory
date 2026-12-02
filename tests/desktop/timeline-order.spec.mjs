@@ -30,6 +30,7 @@ describe("Timeline outline ordering", () => {
           const state = window.__lodestoryLifecycleTest.snapshot();
           return !!state.session && state.active && !state.busy && !state.loading;
         }), {timeout: 10000});
+        await browser.execute(() => window.__lodestoryLifecycleTest.focusWindow());
         await browser.execute(() => window.__lodestoryLifecycleTest.showLayoutContent("outline-design.navigation"));
         await $(".outline-design-entry").waitForDisplayed({timeout: 5000});
       }
@@ -46,6 +47,7 @@ describe("Timeline outline ordering", () => {
       await (await row(ids[1])).click();
       const canvas = await $('.timeline-canvas-frame > .canvas-surface[aria-label="渡口以南时间轴"]');
       await canvas.waitForDisplayed({timeout: 5000});
+      await $(".outline-design-entry[data-sortable]").waitForDisplayed({timeout: 5000});
       const point = (id, yPosition) => browser.execute((id, yPosition) => {
         const bounds = document.querySelector(`.outline-design-list > li[data-timeline-id="${id}"] button`).getBoundingClientRect();
         return {x: Math.round(bounds.left + bounds.width / 2), y: Math.round(bounds.top + bounds.height * yPosition)};

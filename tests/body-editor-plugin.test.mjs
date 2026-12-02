@@ -20,6 +20,8 @@ function setup({rejectContentId, editorDefaults = {"plain-text": "plain-text"}} 
   const {configKey} = fixture.requireSdk("@lodestory/sdk/config");
   const {i18nKey} = fixture.requireSdk("@lodestory/sdk/i18n");
   const {workbenchKey} = fixture.requireSdk("@lodestory/sdk/workbench");
+  const {workbenchTabsKey} = fixture.requireSdk("@lodestory/sdk/workbench-tabs");
+  const {shortcutsKey} = fixture.requireSdk("@lodestory/sdk/shortcuts");
   const {documentsKey, documentCreateRequested, documentRevealRequested} = fixture.requireSdk("@lodestory/sdk/documents");
   const {layoutKey} = fixture.requireSdk("@lodestory/sdk/layout");
   const {uiKey, uiInteractionKey} = fixture.requireSdk("@lodestory/sdk/ui");
@@ -94,6 +96,8 @@ function setup({rejectContentId, editorDefaults = {"plain-text": "plain-text"}} 
       if (key === i18nKey) return undefined;
       if (key === workbenchKey) return workbench;
       if (key === documentsKey) return documents;
+      if (key === workbenchTabsKey) return {registerSource: () => Object.assign(() => {}, {open() {}, refresh() {}})};
+      if (key === shortcutsKey) return {registerScope: () => () => {}};
       if (key === layoutKey) return layout;
       if (key === uiKey) return ui;
       if (key === uiInteractionKey) return {wrap: children => children, hasActiveOverlay: () => false};
@@ -199,7 +203,8 @@ test("body editor declares the SDK contract and keeps reveal listening before a 
   const {uiKey} = f.fixture.requireSdk("@lodestory/sdk/ui");
   const {configKey} = f.fixture.requireSdk("@lodestory/sdk/config");
   assert.equal(f.plugin.id, "body-editor");
-  assert.deepEqual(Array.from(f.plugin.requires), [workbenchKey, documentsKey, layoutKey, uiKey, configKey, "app/i18n"]);
+  assert.deepEqual(Array.from(f.plugin.requires), [workbenchKey, documentsKey, layoutKey, uiKey, configKey, "app/i18n",
+    "app/workbench-tabs", "app/shortcuts"]);
   assert.deepEqual(Array.from(f.plugin.provides), [f.bodyEditorKey]);
 
   f.plugin.activate(f.context);

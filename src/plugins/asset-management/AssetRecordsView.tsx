@@ -44,12 +44,14 @@ function EditingPanel({panel, sessionId, assetId, active, onEditingChange}: {
   return <panel.View sessionId={sessionId} assetId={assetId} active={active} onEditingChange={updateEditing}/>;
 }
 
-function RecordsEditor({t, resource, active, canInteract, onOpenTypes, contextMenus, sessionId, assetEditor}: {
+function RecordsEditor({t, resource, active, canInteract, onOpenTypes, onOpenAsset, onOpenAssetList, contextMenus, sessionId, assetEditor}: {
   t: Translate;
   resource: AssetSessionResources;
   active: boolean;
   canInteract(): boolean;
   onOpenTypes(): void;
+  onOpenAsset(sessionId: string, id: string): boolean;
+  onOpenAssetList: AssetViewProps["onOpenAssetList"];
   contextMenus: ContextMenuService;
   sessionId: string;
   assetEditor: AssetEditorService;
@@ -154,7 +156,7 @@ function RecordsEditor({t, resource, active, canInteract, onOpenTypes, contextMe
     setDeleteTarget(null);
     setError(null);
   }
-  async function run(operation: () => Promise<boolean>, finish = false) {
+  async function run(operation: () => Promise<boolean>, finish = false, afterSuccess?: () => void) {
     if (!activeRef.current || !canInteract() || pending) return;
     if (resource.editing.size > 0 && !resource.editing.has(token.current)) return;
     const operationEpoch = epoch.current;
@@ -168,6 +170,7 @@ function RecordsEditor({t, resource, active, canInteract, onOpenTypes, contextMe
         setDraft(null);
         setFieldDraft(null);
         setDeleteTarget(null);
+        afterSuccess?.();
         editor.current?.focus();
       } else if (!accepted) setError(store.getSnapshot().error ?? t("未能保存，请检查内容后重试。"));
     } catch (cause) {
@@ -189,10 +192,10 @@ function RecordsEditor({t, resource, active, canInteract, onOpenTypes, contextMe
   }
   function showAsset(id: string) {
     if (disabled || !scopeAssets.some(asset => asset.id === id) || !canInteract() || resource.editing.size > 0) return;
-    if (store.selectAsset(id)) setError(null);
+    if (onOpenAsset(sessionId, id)) setError(null);
   }
   function returnToList(assetId: string | null) {
-    if (assetFromMenu(assetId) && store.selectAsset(null)) {
+    if (assetFromMenu(assetId) && onOpenAssetList(sessionId, snapshot.selectedTypeId)) {
       editor.current?.focus({preventScroll: true});
     }
   }
@@ -286,7 +289,7 @@ function RecordsEditor({t, resource, active, canInteract, onOpenTypes, contextMe
       return draft.kind === "create"
         ? store.createAsset({...input, id: draft.id, typeId: draft.typeId})
         : store.updateAsset(draft.id, input);
-    }, true);
+    }, true, draft.kind === "create" ? () => onOpenAsset(sessionId, draft.id) : undefined);
   }
   function openField(field?: AssetFieldDefinition) {
     if (!selected || disabled || !canInteract() || resource.editing.size > 0) return;
@@ -555,11 +558,15 @@ function RecordsEditor({t, resource, active, canInteract, onOpenTypes, contextMe
     fallbackFocus={() => editor.current}>{content}</MenuRegion>;
 }
 
-export function AssetRecordsEditor(props: AssetViewProps & {assetEditor: AssetEditorService}) {
+export function AssetRecordsEditor(props: AssetViewProps & {
+  assetEditor: AssetEditorService;
+  onOpenAsset(sessionId: string, id: string): boolean;
+}) {
   const project = useAssetProject(props);
   const t = useTranslation(props.i18n);
   return project.resource && project.session
     ? <RecordsEditor t={t} key={project.session.id} sessionId={project.session.id} assetEditor={props.assetEditor}
-      resource={project.resource} active={project.active} canInteract={project.canInteract} onOpenTypes={props.onOpenTypes} contextMenus={props.contextMenus}/>
+      resource={project.resource} active={project.active} canInteract={project.canInteract}
+      onOpenTypes={props.onOpenTypes} onOpenAsset={props.onOpenAsset} onOpenAssetList={props.onOpenAssetList} contextMenus={props.contextMenus}/>
     : <div className="asset-type-editor"><p className="asset-editor-message">{t("请先打开一个项目。")}</p></div>;
 }

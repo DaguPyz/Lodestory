@@ -174,6 +174,19 @@ test("template rows and cards open the clicked object for editing", async t => {
     await waitFor(() => evaluate(`Boolean(${people})`), "The people template did not load.");
     await evaluate(`${people}.click()`);
 
+    const peopleTab = '.workbench-tab-select[title="人物列表"]';
+    const recordButton = '.asset-object-table button[aria-label="查看对象“林舟”"]';
+    await waitFor(() => evaluate(`document.querySelector('${peopleTab}')?.getAttribute("aria-current") === "page"`),
+      "The people list did not open its tab.");
+    await evaluate(`document.querySelector('${recordButton}').click()`);
+    const returnButton = ".asset-record-editor .asset-editor-back button";
+    await waitFor(() => evaluate(`Boolean(document.querySelector("${returnButton}:enabled"))`),
+      "The object did not offer an enabled return button.");
+    await evaluate(`document.querySelector("${returnButton}").click()`);
+    await waitFor(() => evaluate(`document.querySelector('${peopleTab}')?.getAttribute("aria-current") === "page"`),
+      "Returning to the list did not activate its tab.");
+    assert.equal(await evaluate(`document.querySelectorAll('${peopleTab}').length`), 1);
+
     const openEditor = async (selector, name) => {
       const edit = await openObjectContextMenu(send, evaluate, selector);
       assert.deepEqual(await evaluate(`[...(${edit}).closest('[role="menu"]').querySelectorAll('[role="menuitem"]')]

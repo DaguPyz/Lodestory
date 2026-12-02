@@ -12,13 +12,14 @@ const errorMessage = (cause: unknown) => cause instanceof Error ? cause.message
     : typeof cause === "object" && cause !== null && "message" in cause && typeof cause.message === "string" ? cause.message
         : typeof cause === "string" ? cause : "文档操作失败，请重试。";
 
-/** Tracks open-tab membership and selection; project storage owns file buffers and persistence. */
+/** Tracks open documents and selection; project storage owns file buffers and persistence. */
 export function createDocumentWorkspace(files: DocumentTextFiles, options: Options = {}) {
     const listeners = new Set<() => void>();
     const pending = new Set<Promise<unknown>>();
     const closing = new Map<string, Promise<boolean>>();
     const openPaths: string[] = [];
-    const membershipTokens = new Map<string, object>();
+    const membershipTokens = new Map<string, Readonly<{openId: string}>>();
+    let lastOpenId = 0;
     const contentReaders = new Map<string, {token: symbol; reader: (currentContent: string) => string}>();
     const renameDocumentAliases = new Map<string, string>();
     const cached = new Map<string, CachedDocument>();
@@ -73,7 +74,7 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
         const content = pendingContentRecovery.get(file.path) ?? file.content;
         if (previous?.file === file && previous.document.content === content) return previous.document;
         const document = Object.freeze({
-            id, path: file.path, fileName: file.fileName, content,
+            id, openId: membershipTokens.get(id)?.openId, path: file.path, fileName: file.fileName, content,
             saveState: file.saveState, saveError: file.saveError,
         });
         cached.set(id, {file, document});
@@ -96,8 +97,9 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
                     const oldId = encodeURIComponent(path);
                     const nextId = encodeURIComponent(nextPath);
                     openPaths[openPaths.indexOf(path)] = nextPath;
+                    const {openId} = membershipTokens.get(oldId)!;
                     membershipTokens.delete(oldId);
-                    membershipTokens.set(nextId, {});
+                    membershipTokens.set(nextId, {openId});
                     renameDocumentAliases.set(oldId, nextId);
                     const reader = contentReaders.get(oldId);
                     contentReaders.delete(oldId);
@@ -249,7 +251,7 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
     function install(file: DocumentTextFile, publishChanges = true) {
         if (!openPaths.includes(file.path)) {
             openPaths.push(file.path);
-            membershipTokens.set(encodeURIComponent(file.path), {});
+            membershipTokens.set(encodeURIComponent(file.path), {openId: String(++lastOpenId)});
         }
         const document = documentFor(file);
         if (publishChanges) publish();

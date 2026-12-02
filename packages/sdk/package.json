@@ -64,6 +64,10 @@
       "types": "./dist/workbench.d.ts",
       "import": "./dist/workbench.js"
     },
+    "./workbench-tabs": {
+      "types": "./dist/workbench-tabs.d.ts",
+      "import": "./dist/workbench-tabs.js"
+    },
     "./config": {
       "types": "./dist/config.d.ts",
       "import": "./dist/config.js"

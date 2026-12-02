@@ -1,10 +1,10 @@
-.document-tab-unsaved {
+.workbench-tab-unsaved {
   flex-shrink: 0;
   color: var(--ui-text-muted);
   font-size: var(--ui-font-size-caption);
 }
 
-.document-tabs-shell {
+.workbench-tabs-shell {
   position: relative;
   flex-shrink: 0;
   min-width: 0;
@@ -12,20 +12,20 @@
   border-bottom: 1px solid var(--ui-border-divider);
 }
 
-.document-tabs {
+.workbench-tabs {
   min-height: var(--ui-toolbar-height);
   scrollbar-width: none;
   outline-offset: calc(-1 * var(--ui-focus-width));
 }
 
-.document-tabs::-webkit-scrollbar { display: none; }
+.workbench-tabs::-webkit-scrollbar { display: none; }
 
-.document-tabs-content {
+.workbench-tabs-content {
   display: flex;
 }
 
-/* Overlay the track so tabs sit flush above and hover never shifts the manuscript. */
-.document-tabs-scrollbar {
+/* Overlay the track so hovering the tabs leaves the content below in place. */
+.workbench-tabs-scrollbar {
   position: absolute;
   z-index: 1;
   top: 0;
@@ -37,13 +37,13 @@
   pointer-events: none;
 }
 
-.document-tabs-shell:hover > .document-tabs-scrollbar,
-.document-tabs-scrollbar:active {
+.workbench-tabs-shell:hover > .workbench-tabs-scrollbar,
+.workbench-tabs-scrollbar:active {
   opacity: 1;
   pointer-events: auto;
 }
 
-.document-tabs-scrollbar-thumb {
+.workbench-tabs-scrollbar-thumb {
   height: 100%;
   /* Paint at the top edge while keeping the full track height draggable. */
   padding-block: 0 calc(var(--ui-space-3) - 2px);
@@ -52,11 +52,11 @@
   background-clip: content-box;
 }
 
-.document-tabs-scrollbar-thumb:active {
+.workbench-tabs-scrollbar-thumb:active {
   background-color: var(--ui-border-control);
 }
 
-.document-tab {
+.workbench-tab {
   position: relative;
   display: flex;
   flex-shrink: 0;
@@ -67,11 +67,11 @@
   padding-right: var(--ui-space-3);
 }
 
-.document-tab[data-active="true"] {
+.workbench-tab[data-active="true"] {
   background: var(--ui-surface-selected);
 }
 
-.document-tab-select {
+.workbench-tab-select {
   display: flex;
   flex: 1;
   align-items: center;
@@ -88,7 +88,7 @@
   text-align: left;
 }
 
-.document-tab-label {
+.workbench-tab-label {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -96,42 +96,49 @@
   white-space: nowrap;
 }
 
-.document-tab-select:hover {
+.workbench-tab-select:hover {
   color: var(--ui-state-hover-foreground);
   background: var(--ui-surface-hover);
 }
 
-.document-tab-select[aria-current="page"] {
+.workbench-tab-select[aria-current="page"] {
   color: var(--ui-state-selected-foreground);
 }
 
-.document-tab-select[aria-current="page"]:hover {
+.workbench-tab-select[aria-current="page"]:hover {
   color: var(--ui-state-selected-hover-foreground);
   background: var(--ui-surface-selected-hover);
 }
 
-.document-tab-select:active { color: var(--ui-state-pressed-foreground); background: var(--ui-surface-pressed); }
-.document-tab-select[aria-current="page"]:active:not(:disabled) {
+.workbench-tab-select:active { color: var(--ui-state-pressed-foreground); background: var(--ui-surface-pressed); }
+.workbench-tab-select[aria-current="page"]:active:not(:disabled) {
   color: var(--ui-state-selected-pressed-foreground);
   background: var(--ui-state-selected-pressed-background);
 }
-.document-tab-select:disabled { color: var(--ui-state-disabled-foreground); background: var(--ui-state-disabled-background); }
-.document-tab-select[aria-current="page"]:disabled {
+.workbench-tab-select:disabled { color: var(--ui-state-disabled-foreground); background: var(--ui-state-disabled-background); }
+.workbench-tab-select[aria-current="page"]:disabled {
   color: var(--ui-state-disabled-selected-foreground);
   background: var(--ui-state-disabled-selected-background);
 }
 
-.document-tab-select:focus-visible {
+.workbench-tab-select:focus-visible {
   outline-offset: calc(-1 * var(--ui-focus-width));
 }
 
 @media (forced-colors: active) {
-  .document-tabs-scrollbar-thumb,
-  .document-tabs-scrollbar-thumb:is(:hover, :active) { background-color: ButtonText; }
-  .document-tab[data-active="true"] { background: Highlight; }
-  .document-tab-select[aria-current="page"]:not(:disabled),
-  .document-tab-select[aria-current="page"]:is(:hover, :active):not(:disabled) { color: HighlightText; background: Highlight; }
-  .document-tab-select[aria-current="page"]:focus-visible { outline-color: HighlightText; }
-  .document-tab[data-active="true"] .icon-button:not(:disabled) { color: HighlightText; background: Highlight; }
-  .document-tab[data-active="true"] .icon-button:focus-visible { outline-color: HighlightText; }
+  .workbench-tabs-scrollbar-thumb,
+  .workbench-tabs-scrollbar-thumb:is(:hover, :active) { background-color: ButtonText; }
+  .workbench-tab[data-active="true"] { background: Highlight; }
+  .workbench-tab-select[aria-current="page"]:not(:disabled),
+  .workbench-tab-select[aria-current="page"]:is(:hover, :active):not(:disabled) { color: HighlightText; background: Highlight; }
+  .workbench-tab-select[aria-current="page"]:focus-visible { outline-color: HighlightText; }
+  .workbench-tab[data-active="true"] .icon-button:not(:disabled) { color: HighlightText; background: Highlight; }
+  .workbench-tab[data-active="true"] .icon-button:focus-visible { outline-color: HighlightText; }
+}
+
+.workbench-tab-feedback {
+  margin: 0;
+  padding: var(--ui-space-2) var(--ui-space-4);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-font-size-caption);
 }

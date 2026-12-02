@@ -212,12 +212,12 @@ test("outline navigation switches independently while preserving editor contents
   assert.equal(canvas.order, 10);
   assert.ok(!layout.getSnapshot().shownIds.includes(canvas.id), "the body editor remains the default main content");
   assert.deepEqual(Array.from(layout.getSnapshot().contents, entry => entry.id).sort(), [
-    "asset-management.assets", "asset-management.navigation", "asset-management.types", "body-editor.main", "document-tabs.tabs", "outline-design.navigation", "project-management.files", "timeline.main", "workbench-toolbar.main", "workbench.loading", "writing-status.status",
+    "asset-management.assets", "asset-management.navigation", "asset-management.types", "body-editor.main", "outline-design.navigation", "project-management.files", "timeline.main", "workbench-tabs.tabs", "workbench-toolbar.main", "workbench.loading", "writing-status.status",
   ]);
   assert.ok(f.lifecycle.indexOf("activate:default-layout:complete") < f.lifecycle.indexOf("activate:body-editor:begin"));
   assert.ok(f.lifecycle.indexOf("activate:project-management:complete") < f.lifecycle.indexOf("activate:body-editor:begin"));
   assert.ok(f.lifecycle.indexOf("activate:body-editor:complete") < f.lifecycle.indexOf("activate:workbench-toolbar:begin"));
-  const editorContentIds = ["document-tabs.tabs", "body-editor.main", "writing-status.status"];
+  const editorContentIds = ["workbench-tabs.tabs", "body-editor.main", "writing-status.status"];
   for (const hiddenId of editorContentIds) {
     layout.hide(hiddenId);
     const shownIds = new Set(layout.getSnapshot().shownIds);
@@ -266,7 +266,7 @@ test("outline navigation switches independently while preserving editor contents
   assert.strictEqual(workbench.getSnapshot().session, session);
   assert.equal(f.logs.filter(entry => entry === "root.unmount").length, 0,
     "rolling back a failed contribution keeps the existing UI root mounted");
-  const editorContents = ["body-editor.main", "document-tabs.tabs"];
+  const editorContents = ["body-editor.main", "workbench-tabs.tabs"];
   for (const id of editorContents) assert.ok(layout.getSnapshot().shownIds.includes(id), `${id} starts visible`);
   layout.show(outline.id);
   assert.ok(layout.getSnapshot().shownIds.includes(outline.id));
@@ -284,7 +284,7 @@ test("outline navigation switches independently while preserving editor contents
   layout.show(canvas.id);
   assert.ok(layout.getSnapshot().shownIds.includes(canvas.id));
   assert.ok(!layout.getSnapshot().shownIds.includes("body-editor.main"), "main content selection is exclusive");
-  assert.ok(layout.getSnapshot().shownIds.includes("document-tabs.tabs"), "the layout keeps the tabs contribution mounted while it follows body-main state itself");
+  assert.ok(layout.getSnapshot().shownIds.includes("workbench-tabs.tabs"), "the unified tabs stay visible when the main content changes");
   layout.show("body-editor.main");
   assert.ok(layout.getSnapshot().shownIds.includes("body-editor.main"));
   assert.ok(!layout.getSnapshot().shownIds.includes(canvas.id));
@@ -306,6 +306,7 @@ test("outline navigation switches independently while preserving editor contents
   assert.ok(!layout.getSnapshot().contents.some(({id}) => id === canvas.id), "unmounting timeline revokes its main contribution");
   await assert.rejects(core.unmount("asset-management"), /required by plugins: 'asset-relations'/);
   await core.unmount("asset-relations");
+  await core.unmount("asset-completion");
   await core.unmount("asset-management");
   assert.ok(!layout.getSnapshot().contents.some(({id}) => id === assetManagement.id), "unmounting asset-management revokes its contribution");
   assert.ok(!layout.getSnapshot().contents.some(({id}) => id === assetTypes.id), "unmounting asset-management revokes its main contribution");
@@ -315,12 +316,12 @@ test("outline navigation switches independently while preserving editor contents
   assert.ok(layout.getSnapshot().contents.some(({id}) => id === "workbench.loading"),
     "unmounting the toolbar plugin leaves the workbench-owned loading contribution registered");
   assert.deepEqual(Array.from(layout.getSnapshot().contents, ({id}) => id).sort(), [
-    "body-editor.main", "document-tabs.tabs", "project-management.files", "workbench-toolbar.main", "workbench.loading", "writing-status.status",
+    "body-editor.main", "project-management.files", "workbench-tabs.tabs", "workbench-toolbar.main", "workbench.loading", "writing-status.status",
   ]);
   await f.createdCores.at(-1).unmount("writing-status");
   await assert.rejects(f.createdCores.at(-1).unmount("plain-text-editor"), error => error.phase === "check");
   await assert.rejects(f.createdCores.at(-1).unmount("project-management"), /required by plugins/);
-  await f.createdCores.at(-1).unmount("document-tabs");
+  await assert.rejects(core.unmount("workbench-tabs"), /required by plugins/);
   assert.ok(layout.getSnapshot().contents.some(({id}) => id === "workbench.loading"));
   assert.equal(f.logs.filter(entry => entry === "root.unmount").length, 0);
   await f.createdCores.at(-1).unmountAll();
@@ -375,7 +376,7 @@ test("another provider of layoutKey receives the editor contributions and is inj
   assert.equal(loadingStatus.role, "status");
   assert.equal(loadingStatus.order, 100);
   assert.deepEqual(contributions.map(({id}) => id).sort(), [
-    "asset-management.assets", "asset-management.navigation", "asset-management.types", "body-editor.main", "document-tabs.tabs", "outline-design.navigation", "project-management.files", "timeline.main", "workbench-toolbar.main", "workbench.loading", "writing-status.status",
+    "asset-management.assets", "asset-management.navigation", "asset-management.types", "body-editor.main", "outline-design.navigation", "project-management.files", "timeline.main", "workbench-tabs.tabs", "workbench-toolbar.main", "workbench.loading", "writing-status.status",
   ]);
   const ui = f.getService(f.requireSdk("@lodestory/sdk/ui").uiKey);
   await ui.openPage("editor", {project: {id: "test", name: "test", path: "/test"}});

@@ -7,9 +7,11 @@ import {contextMenuKey, type ContextMenuService} from "@lodestory/sdk/context-me
 import {assetCatalogKey, type AssetCatalogService} from "@lodestory/sdk/asset-catalog";
 import {layoutKey} from "@lodestory/sdk/layout";
 import {workbenchKey, type WorkbenchService} from "@lodestory/sdk/workbench";
+import {workbenchTabsKey} from "@lodestory/sdk/workbench-tabs";
 import {projectStorageKey, type ProjectFiles} from "@lodestory/sdk/project-storage";
 import {timelineKey, type TimelineListEntry, type TimelineListModel, type TimelineListSnapshot, type TimelineService} from "@lodestory/sdk/timeline";
 import {projectSearchKey, type ProjectSearchRecord} from "@lodestory/sdk/project-search";
+import {Icon} from "@lodestory/ui";
 import {createTimelineListFiles} from "./timelineListFiles";
 import {createTimelineListModel} from "./timelineListModel";
 import {createTimelineAxisStore, type TimelineAxisSettings, type TimelineAxisStore} from "./timelineAxisStore";
@@ -37,6 +39,7 @@ type TimelineOpenState = Readonly<{
 const INITIAL_OPEN_STATE: TimelineOpenState = Object.freeze({generation: 0, eventTarget: null});
 
 type TimelineSessionResources = {
+  sessionId: string;
   model: TimelineModel;
   publicModel: TimelineListModel;
   views: Map<string, ReturnType<typeof createTimelineCanvasView>>;
@@ -61,16 +64,29 @@ function publishOpenState(resource: TimelineSessionResources, state: TimelineOpe
   for (const listener of [...resource.openListeners]) listener();
 }
 
+async function saveTimelineChanges(resource: TimelineSessionResources, id: string, canContinue: () => boolean) {
+  const axis = resource.axes.get(id);
+  const events = resource.events.get(id);
+  if (axis?.getSnapshot().dirty) {
+    if (!await axis.retry() || !canContinue() || axis.getSnapshot().dirty) return false;
+  }
+  if (events?.getSnapshot().dirty) {
+    if (!await events.retry() || !canContinue() || events.getSnapshot().dirty) return false;
+  }
+  return canContinue() && !axis?.getSnapshot().dirty && !events?.getSnapshot().dirty;
+}
+
 /** Owns timeline metadata, project-session models, canvas viewports, and axis settings. */
 export function createTimelinePlugin(): Plugin {
   let alive = true;
   let removeMain: (() => void) | undefined;
+  let removeTabs: (() => void) | undefined;
   let removeParticipant: (() => Promise<void>) | undefined;
   const sessions = new Map<string, TimelineSessionResources>();
 
   return {
     id: "timeline",
-    requires: [layoutKey, workbenchKey, projectStorageKey, canvasKey, contextMenuKey, assetCatalogKey, projectSearchKey, i18nKey],
+    requires: [layoutKey, workbenchKey, projectStorageKey, canvasKey, contextMenuKey, assetCatalogKey, projectSearchKey, i18nKey, workbenchTabsKey],
     provides: [timelineKey],
     activate(context) {
       alive = true;
@@ -82,6 +98,12 @@ export function createTimelinePlugin(): Plugin {
       const contextMenus = context.get(contextMenuKey);
       const assetCatalog = context.get(assetCatalogKey);
       const search = context.get(projectSearchKey);
+      const tabSource = context.track(context.get(workbenchTabsKey).registerSource({
+        id: "timeline",
+        mainId: MAIN_CONTENT_ID,
+        getActiveId: sessionId => sessions.get(sessionId)?.model.getSnapshot().selectedId ?? null,
+      }));
+      removeTabs = tabSource;
 
       function createAxis(files: ProjectFiles, resource: TimelineSessionResources, timelineId: string): TimelineAxisStore {
         let axis = resource.axes.get(timelineId);
@@ -93,6 +115,7 @@ export function createTimelinePlugin(): Plugin {
       }
 
       function publishSession(resource: TimelineSessionResources) {
+        tabSource.refresh(resource.sessionId);
         const base = resource.model.getSnapshot();
         const nextEntries = base.entries.map(entry => enrichEntry(entry, resource.events.get(entry.id), resource.axes.get(entry.id), resource.summaries));
         const previous = resource.snapshot;
@@ -191,6 +214,7 @@ export function createTimelinePlugin(): Plugin {
           if (!files) throw new Error(`Project storage for session '${session.id}' is unavailable.`);
           const model = createTimelineListModel(createTimelineListFiles(files));
           const resource: TimelineSessionResources = {
+            sessionId: session.id,
             model,
             publicModel: undefined as unknown as TimelineListModel,
             views: new Map(),
@@ -226,19 +250,8 @@ export function createTimelinePlugin(): Plugin {
             cancelCreate: model.cancelCreate,
             create() { return canMutate() && resource.editing.size === 0 ? model.create() : Promise.resolve(false); },
             async remove(id) {
-              if (!canMutate() || resource.editing.size > 0) return false;
-              const axis = resource.axes.get(id);
-              const events = resource.events.get(id);
-              if (axis?.getSnapshot().dirty) {
-                if (!await axis.retry()) return false;
-                if (!canMutate() || resource.editing.size > 0 || axis.getSnapshot().dirty) return false;
-              }
-              if (events?.getSnapshot().dirty) {
-                if (!await events.retry()) return false;
-                if (!canMutate() || resource.editing.size > 0 || events.getSnapshot().dirty) return false;
-              }
-              if (!canMutate() || resource.editing.size > 0 || axis?.getSnapshot().dirty || events?.getSnapshot().dirty) return false;
-              return model.remove(id);
+              const canRemove = () => canMutate() && resource.editing.size === 0;
+              return canRemove() && await saveTimelineChanges(resource, id, canRemove) && model.remove(id);
             },
             move(id, beforeId) { return canMutate() ? model.move(id, beforeId) : Promise.resolve(false); },
             save(id) { return canMutate() && resource.editing.size === 0 ? model.save(id) : Promise.resolve(false); },
@@ -298,17 +311,8 @@ export function createTimelinePlugin(): Plugin {
             async beforeLeave() {
               const canLeave = () => model.getSnapshot().createDraft === null && resource.editing.size === 0;
               if (!canLeave()) return false;
-              for (const [id, axis] of resource.axes) {
-                if (axis.getSnapshot().dirty) {
-                  if (!await axis.retry()) return false;
-                  if (!canLeave() || axis.getSnapshot().dirty) return false;
-                }
-                const events = resource.events.get(id);
-                if (events?.getSnapshot().dirty) {
-                  if (!await events.retry()) return false;
-                  if (!canLeave() || events.getSnapshot().dirty) return false;
-                }
-                if (!canLeave() || axis.getSnapshot().dirty || events?.getSnapshot().dirty) return false;
+              for (const id of resource.axes.keys()) {
+                if (!await saveTimelineChanges(resource, id, canLeave)) return false;
               }
               return canLeave()
                 && [...resource.axes.values()].every(axis => !axis.getSnapshot().dirty)
@@ -356,14 +360,15 @@ export function createTimelinePlugin(): Plugin {
         },
       }));
 
-      function openTimeline(sessionId: string, timelineId: string, eventId?: string) {
+      function showTimeline(sessionId: string, timelineId: string, eventId?: string) {
         const current = workbench.getSnapshot();
         const resource = sessions.get(sessionId);
         const model = resource?.model;
         const snapshot = model?.getSnapshot();
         if (!alive || !resource || !model || !snapshot || current.session?.id !== sessionId
           || !current.active || current.busy || snapshot.busy || snapshot.createDraft
-          || !snapshot.entries.some(entry => entry.id === timelineId) || resource.editing.size > 0) return false;
+          || !snapshot.entries.some(entry => entry.id === timelineId)
+          || resource.editing.size > 0 && (timelineId !== snapshot.selectedId || eventId !== undefined)) return false;
         if (eventId && !resource.events.get(timelineId)?.getSnapshot().events.some(event => event.id === eventId)) return false;
         const opening = resource.openedId !== timelineId || snapshot.selectedId !== timelineId
           || !layout.getSnapshot().shownIds.includes(MAIN_CONTENT_ID);
@@ -377,6 +382,38 @@ export function createTimelinePlugin(): Plugin {
             eventTarget: eventId ? {timelineId, eventId, located: false} : null,
           });
         }
+        return true;
+      }
+
+      function openTimeline(sessionId: string, timelineId: string, eventId?: string) {
+        const resource = sessions.get(sessionId);
+        if (!resource || !showTimeline(sessionId, timelineId, eventId)) return false;
+        tabSource.open(sessionId, {
+          id: timelineId,
+          icon: <Icon name="outline"/>,
+          getDetails() {
+            const snapshot = resource.model.getSnapshot();
+            const entry = snapshot.entries.find(item => item.id === timelineId);
+            return entry ? {title: entry.title, disabled: snapshot.busy,
+              dirty: Boolean(resource.axes.get(timelineId)?.getSnapshot().dirty || resource.events.get(timelineId)?.getSnapshot().dirty)} : null;
+          },
+          onActivate: () => showTimeline(sessionId, timelineId),
+          async onClose() {
+            const canClose = () => {
+              const state = workbench.getSnapshot();
+              const snapshot = resource.model.getSnapshot();
+              return alive && state.session?.id === sessionId && state.active && !state.busy
+                && !snapshot.busy && !snapshot.createDraft && !resource.editing.has(timelineId);
+            };
+            if (!canClose() || !await saveTimelineChanges(resource, timelineId, canClose)) return false;
+            if (resource.model.getSnapshot().selectedId === timelineId) {
+              resource.openedId = null;
+              resource.model.select(null);
+              publishOpenState(resource, {...resource.openState, eventTarget: null});
+            }
+            return true;
+          },
+        });
         return true;
       }
 
@@ -403,6 +440,9 @@ export function createTimelinePlugin(): Plugin {
     async deactivate() {
       alive = false;
       const errors: unknown[] = [];
+      const unregisterTabs = removeTabs;
+      removeTabs = undefined;
+      try { unregisterTabs?.(); } catch (error) { errors.push(error); }
       const remove = removeMain;
       removeMain = undefined;
       try { remove?.(); } catch (error) { errors.push(error); }

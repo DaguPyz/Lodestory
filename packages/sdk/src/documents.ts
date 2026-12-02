@@ -7,6 +7,8 @@ export type DocumentSaveState = ProjectSaveState;
 /** 一次工作台会话内打开的文档；ID 由服务分配，路径相对于项目根目录。 */
 export type OpenDocument = Readonly<{
   id: string;
+  /** Identifies this opening of the document even if its path changes. */
+  openId?: string;
   path: string;
   fileName: string;
   content: string;

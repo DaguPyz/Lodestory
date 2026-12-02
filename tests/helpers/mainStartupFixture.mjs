@@ -221,7 +221,7 @@ export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSe
     ErrorBoundary: function ErrorBoundary({ children }) { return children; },
     ErrorView: function ErrorView() {},
     WelcomePage: function WelcomePage() {},
-    DocumentTabs: function DocumentTabs() {},
+    WorkbenchTabs: function WorkbenchTabs() {},
     NavigationLayout: function NavigationLayout({ pageId, active, items, onNavigate, children }) {
       return React.createElement("navigation-layout", { pageId, active, items, onNavigate, children });
     },
@@ -304,7 +304,7 @@ export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSe
     };
     if (relativePath === "plugins/welcome/WelcomePage.tsx") return { __esModule: true, WelcomePage: components.WelcomePage };
     if (relativePath === "plugins/navigation-layout/NavigationLayout.tsx") return { __esModule: true, NavigationLayout: components.NavigationLayout };
-    if (relativePath === "plugins/document-tabs/DocumentTabs.tsx") return { __esModule: true, DocumentTabs: components.DocumentTabs };
+    if (relativePath === "plugins/workbench-tabs/WorkbenchTabs.tsx") return { __esModule: true, WorkbenchTabs: components.WorkbenchTabs };
     if (relativePath === "plugins/body-editor/BodyEditorContext.tsx") return {
       __esModule: true,
       BodyEditorContentProvider: components.BodyEditorContentProvider,

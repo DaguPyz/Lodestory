@@ -17,8 +17,18 @@ export type AssetViewProps = {
   sessions: ReadonlyMap<string, AssetSessionResources>;
   active: boolean;
   onOpenTypes: () => void;
+  onOpenAssetList(sessionId: string, typeId: string | null): boolean;
 };
-type SessionProps = {t: Translate; resource: AssetSessionResources; contextMenus: ContextMenuService; active: boolean; onOpenTypes: () => void; onOpenAssets: () => void; canInteract: () => boolean};
+type SessionProps = {
+  t: Translate;
+  sessionId: string;
+  resource: AssetSessionResources;
+  contextMenus: ContextMenuService;
+  active: boolean;
+  onOpenTypes: () => void;
+  onOpenAssetList: AssetViewProps["onOpenAssetList"];
+  canInteract: () => boolean;
+};
 const valueLabels = {text: "文字", number: "数字", singleSelect: "单选", multiSelect: "多选", reference: "关联对象"};
 
 export function useAssetProject({workbench, sessions, active}: AssetViewProps) {
@@ -40,7 +50,7 @@ function OrderButtons({t, label, first, last, disabled, onMove}: {
   </span>;
 }
 
-function TypeNavigation({t, resource, contextMenus, active, onOpenTypes, onOpenAssets, canInteract}: SessionProps) {
+function TypeNavigation({t, sessionId, resource, contextMenus, active, onOpenTypes, onOpenAssetList, canInteract}: SessionProps) {
   const {store} = resource;
   const MenuRegion = contextMenus.Region;
   const listSurface = useRef<HTMLDivElement>(null);
@@ -84,8 +94,7 @@ function TypeNavigation({t, resource, contextMenus, active, onOpenTypes, onOpenA
   const unclassifiedCount = snapshot.assets.length - types.reduce((total, type) => total + (counts.get(type.id) ?? 0), 0);
   function canPress() { return canInteract() && resource.editing.size === 0; }
   function openTemplate(id: string | null) {
-    if (!canPress()) return;
-    if (store.selectType(id) && store.selectAsset(null)) onOpenAssets();
+    if (canPress()) onOpenAssetList(sessionId, id);
   }
   function canManage() {
     const current = store.getSnapshot();
@@ -207,11 +216,13 @@ function TypeNavigation({t, resource, contextMenus, active, onOpenTypes, onOpenA
   </MenuRegion>;
 }
 
-export function AssetTypeNavigation(props: AssetViewProps & {onOpenAssets: () => void}) {
+export function AssetTypeNavigation(props: AssetViewProps) {
   const project = useAssetProject(props);
   const t = useTranslation(props.i18n);
   return project.resource && project.session
-    ? <TypeNavigation t={t} key={project.session.id} resource={project.resource} contextMenus={props.contextMenus} active={project.active} onOpenTypes={props.onOpenTypes} onOpenAssets={props.onOpenAssets} canInteract={project.canInteract}/>
+    ? <TypeNavigation t={t} key={project.session.id} sessionId={project.session.id} resource={project.resource}
+        contextMenus={props.contextMenus} active={project.active} onOpenTypes={props.onOpenTypes}
+        onOpenAssetList={props.onOpenAssetList} canInteract={project.canInteract}/>
     : <p className="asset-navigation-message">{t("请先打开一个项目。")}</p>;
 }
 
@@ -228,7 +239,7 @@ function configurationLabel(t: Translate, field: AssetFieldDefinition, types: re
   return "—";
 }
 
-function TypeEditor({t, resource, contextMenus, active, canInteract, onOpenAssets}: SessionProps) {
+function TypeEditor({t, sessionId, resource, contextMenus, active, canInteract, onOpenAssetList}: SessionProps) {
   const {store} = resource;
   const MenuRegion = contextMenus.Region;
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
@@ -339,7 +350,7 @@ function TypeEditor({t, resource, contextMenus, active, canInteract, onOpenAsset
     return store.getSnapshot().types.find(type => type.id === typeId && type.status === "active");
   }
   function returnToAssets(typeId: string | null) {
-    if (canNavigate(typeId) && store.selectAsset(null)) onOpenAssets();
+    if (canNavigate(typeId)) onOpenAssetList(sessionId, typeId);
   }
   function editTemplate(typeId: string | null) {
     const target = templateFromMenu(typeId);
@@ -442,10 +453,12 @@ function TypeEditor({t, resource, contextMenus, active, canInteract, onOpenAsset
   </MenuRegion>;
 }
 
-export function AssetTypeEditor(props: AssetViewProps & {onOpenAssets: () => void}) {
+export function AssetTypeEditor(props: AssetViewProps) {
   const project = useAssetProject(props);
   const t = useTranslation(props.i18n);
   return project.resource && project.session
-    ? <TypeEditor t={t} key={project.session.id} resource={project.resource} contextMenus={props.contextMenus} active={project.active} onOpenTypes={props.onOpenTypes} onOpenAssets={props.onOpenAssets} canInteract={project.canInteract}/>
+    ? <TypeEditor t={t} key={project.session.id} sessionId={project.session.id} resource={project.resource}
+        contextMenus={props.contextMenus} active={project.active} onOpenTypes={props.onOpenTypes}
+        onOpenAssetList={props.onOpenAssetList} canInteract={project.canInteract}/>
     : <div className="asset-type-editor"><p className="asset-editor-message">{t("请先打开一个项目。")}</p></div>;
 }

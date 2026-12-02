@@ -42,6 +42,7 @@ export default {
     "编辑模板": "Edit template",
     "添加字段": "Add field",
     "返回对象列表": "Back to assets",
+    "{name}列表": "{name} list",
     "资产模板设置操作": "Asset template settings actions",
     "{name} · 模板设置": "{name} · Template settings",
     "返回{name}列表": "Back to {name}",

@@ -17,6 +17,7 @@ import * as nativeProcess from "@lodestory/sdk/native-process-loader";
 import * as nativeLibrary from "@lodestory/sdk/native-library-loader";
 import * as windowShell from "@lodestory/sdk/window-shell";
 import * as workbench from "@lodestory/sdk/workbench";
+import * as workbenchTabs from "@lodestory/sdk/workbench-tabs";
 import * as config from "@lodestory/sdk/config";
 import * as storage from "@lodestory/sdk/project-storage";
 import * as tasks from "@lodestory/sdk/background-tasks";
@@ -39,6 +40,7 @@ const modules: Record<string, object> = {
   "@lodestory/sdk/plugin-runtime": runtime, "@lodestory/sdk/native-process-loader": nativeProcess,
   "@lodestory/sdk/native-library-loader": nativeLibrary, "@lodestory/sdk/window-shell": windowShell,
   "@lodestory/sdk/workbench": workbench, "@lodestory/sdk/config": config,
+  "@lodestory/sdk/workbench-tabs": workbenchTabs,
   "@lodestory/sdk/project-storage": storage, "@lodestory/sdk/background-tasks": tasks,
   "@lodestory/sdk/documents": documents, "@lodestory/sdk/body-editor": bodyEditor,
   "@lodestory/sdk/canvas": canvas, "@lodestory/sdk/timeline": timeline,

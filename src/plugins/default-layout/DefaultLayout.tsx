@@ -270,7 +270,7 @@ export function DefaultLayout({store, widths, active, ErrorBoundary, i18n}: Layo
         workspace={workspace} rail={rail} auxiliary={auxiliary} probe={probe}
         reserveAuxiliary={auxiliaryDocked && hasShown("auxiliary")} onClose={close} ErrorBoundary={ErrorBoundary} t={t}/>
       <main className="layout-main" aria-label={t("主工作区")} tabIndex={-1}>
-        <div className="layout-tabs" aria-label={t("文档标签")}>
+        <div className="layout-tabs" aria-label={t("工作台页签")}>
           {contents("tabs").map(renderContent)}
         </div>
         {contents("main").map(renderContent)}

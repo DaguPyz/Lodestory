@@ -26,15 +26,15 @@ test("tab context menus close the requested range and disable empty ranges", asy
   page.on("pageerror", error => errors.push(error.message));
   const baseUrl = `http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/project-index.html`;
   const names = ["故事大纲.txt", "第一章.txt", "第二章.txt", "第三章.txt"];
-  const tabs = page.locator(".document-tab-select");
-  const tab = name => page.locator(".document-tabs").getByTitle(name, {exact: true});
+  const tabs = page.locator(".workbench-tab-select");
+  const tab = name => page.locator(".workbench-tabs").getByTitle(name, {exact: true});
   const item = name => page.getByRole("menuitem", {name, exact: true});
   async function openMenu(name) {
     await tab(name).click({button: "right"});
-    await page.getByRole("menu", {name: `${name}标签操作`, exact: true}).waitFor();
+    await page.getByRole("menu", {name: `${name}页签操作`, exact: true}).waitFor();
   }
   async function assertTabs(expected) {
-    await page.waitForFunction(expected => JSON.stringify([...document.querySelectorAll(".document-tab-select")]
+    await page.waitForFunction(expected => JSON.stringify([...document.querySelectorAll(".workbench-tab-select")]
       .map(element => element.title)) === JSON.stringify(expected), expected);
     assert.deepEqual(await tabs.evaluateAll(elements => elements.map(element => element.title)), expected);
   }
@@ -65,8 +65,9 @@ test("tab context menus close the requested range and disable empty ranges", asy
   await openMenu(names[2]);
   await page.getByRole("button", {name: "布局内容", exact: true}).click();
   await page.getByRole("menuitem", {name: "隐藏正文编辑", exact: true}).click();
-  await assertTabs([]);
-  await page.getByRole("menu", {name: `${names[2]}标签操作`, exact: true}).waitFor({state: "detached"});
+  await assertTabs(names);
+  assert.equal(await tab(names[3]).getAttribute("aria-current"), null);
+  await page.getByRole("menu", {name: `${names[2]}页签操作`, exact: true}).waitFor({state: "detached"});
   await page.getByRole("menuitem", {name: "显示正文编辑", exact: true}).click();
   await assertTabs(names);
   assert.equal(await tab(names[3]).getAttribute("aria-current"), "page", "returning to the body restores the selected document");

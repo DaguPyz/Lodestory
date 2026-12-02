@@ -23,6 +23,7 @@ Lodestory 插件使用的共享契约包，提供插件生命周期类型、能�
 - `@lodestory/sdk/asset-editor` 提供 `assetEditorKey` 与对象编辑面板登记接口。
 - `@lodestory/sdk/asset-relations` 提供 `assetRelationsKey` 与按会话、资产 ID 查询关系的只读接口。
 - `@lodestory/sdk/workbench`：项目与工作台会话、参与者生命周期、快照和服务类型，以及共享单例 `workbenchKey`。
+- `@lodestory/sdk/workbench-tabs`：工作台页签的来源登记和操作契约，能力 ID 为 `app/workbench-tabs`。
 - `@lodestory/sdk/project-storage`：项目字节文件缓冲与存储服务类型，以及共享单例 `projectStorageKey`。
 - `@lodestory/sdk/native-library-loader`：可信动态库的加载、调用和关闭契约，以及共享 `nativeLibraryLoaderKey`；原生函数约定见 [ABI 头文件](native/lodestory_native_library.h)。
 - `@lodestory/sdk/project-search`：按会话登记搜索来源、查询与打开结果的契约，以及共享 `projectSearchKey` 和 `projectSearchRequested` 事件。
@@ -281,6 +282,12 @@ export const inkThemePlugin: Plugin = {
 ## 工作台服务
 
 工作台通过 `workbenchKey` 提供项目会话服务。`openProject(project)` 在离开检查通过后提交工作台页面，并在后台启动会话；其 `true` 表示页面已进入，不表示项目已加载完毕。`closeProject()` 检查并结束当前会话。离开被拒绝时返回 `false`，导航错误以 Promise rejection 报告。`getSnapshot()` 与 `subscribe()` 提供 `{session, active, busy, loading}` 状态：`loading` 提供完成数、总数、可选阶段名称和失败信息；启动成功后为 `null`。失败时工作台继续保持 `busy`，可通过 `retryProject()` 重试或 `returnProject()` 返回原项目／欢迎页。`registerParticipant()` 返回异步生命周期句柄，须用 `context.track` 关联所有者。单插件停用会执行其资源的 `beforeLeave("unload")`，检查通过并撤回该插件视图后只清理其资源；其他参与者和项目会话保留。
+
+### 工作台页签
+
+声明 `workbenchTabsKey` 依赖后，用 `context.track(tabs.registerSource({id, mainId, getActiveId}))` 登记来源。内容成功打开后调用该登记的 `open(sessionId, tab)`。同一来源里的稳定条目 ID 对应同一张页签。页签的 `getDetails` 提供标题和保存状态，条目关闭或删除后返回 `null`。所属插件在这些状态变化时调用 `refresh(sessionId)`。
+
+`onActivate` 选中条目并通过布局服务展示所属主内容。`onClose` 在完成业务保存和关闭后返回 `true`，由页签栏移除条目。稳定条目 ID 可以跨重命名保留。页签状态随项目会话释放，来源撤回时一并移除其页签。
 
 项目会话由 `{id, project: {id, name, path}}` 构成。参与者在页面进入后按登记顺序执行 `start(session)`，返回 `beforeLeave(reason)` 和 `dispose()`；可选 `label` 用于展示当前加载阶段。参与者负责清理未成功返回的部分资源；项目真正结束时工作台在视图停止使用后按启动逆序清理已返回资源。`suspend` 代表暂时离开工作台，检查通过后保留会话和资源；切换项目时旧会话保留到新会话准备成功，失败可返回旧会话。`busy` 期间 UI 应阻止新的编辑操作，已有保存继续执行。统一离开检查覆盖 UI 页面 `open`、`back`、同页项目替换和原生窗口关闭。详细规则见[工作台插件设计](../../文档/需求设计/工作台插件.md)。
 

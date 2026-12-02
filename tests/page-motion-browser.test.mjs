@@ -150,9 +150,9 @@ test('page motion preserves editing state, coordinates menus and supports reduce
   const editor = page.locator('.plain-text-editor textarea');
   await editor.waitFor();
   await assertSelectedPress(page.locator('.file-tree-entry[data-selected="true"]'), 'current project file');
-  await assertSelectedPress(page.locator('.document-tab-select[aria-current="page"]'), 'current document tab');
+  await assertSelectedPress(page.locator('.workbench-tab-select[aria-current="page"]'), 'current document tab');
   await assertForcedSelection(page.locator('.file-tree-entry[data-selected="true"]'), 'current project file');
-  await assertForcedSelection(page.locator('.document-tab-select[aria-current="page"]'), 'current document tab');
+  await assertForcedSelection(page.locator('.workbench-tab-select[aria-current="page"]'), 'current document tab');
   const longFolder = await page.locator('.file-tree-folder-toggle .file-tree-label').first().evaluate(element => {
     const previous = element.textContent;
     element.textContent = '很长的中文目录名称'.repeat(20);
@@ -248,14 +248,14 @@ test('page motion preserves editing state, coordinates menus and supports reduce
   await navigation.getByRole('button', {name: '收起工程文件', exact: true}).click();
   await navigation.waitFor({state: 'hidden'});
 
-  await page.locator('.document-tab-select').click({button: 'right'});
+  await page.locator('.workbench-tab-select').click({button: 'right'});
   await page.locator('.context-menu-popup').waitFor();
   await page.waitForFunction(() => {
     const popup = document.querySelector('.context-menu-popup:not([data-ending-style])');
     return popup && getComputedStyle(popup).transitionProperty === 'opacity';
   });
   assert.equal(await page.locator('.context-menu-popup').evaluate(e => getComputedStyle(e).transitionProperty), 'opacity');
-  await page.locator('.document-tabs').click({button: 'right', position: {x: 500, y: 12}});
+  await page.locator('.workbench-tabs').click({button: 'right', position: {x: 500, y: 12}});
   assert.equal(await page.locator('.context-menu-popup:visible').count(), 1, 'switching right-click regions leaves one visible menu');
   await page.keyboard.press('Escape');
   await page.locator('.context-menu-popup').waitFor({state: 'detached'});

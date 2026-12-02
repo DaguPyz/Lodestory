@@ -25,6 +25,7 @@ const publicEntries = {
   "@lodestory/sdk/shortcuts": ["shortcuts.ts"],
   "@lodestory/sdk": ["index.ts"],
   "@lodestory/sdk/workbench": ["workbench.ts"],
+  "@lodestory/sdk/workbench-tabs": ["workbench-tabs.ts"],
   "@lodestory/sdk/layout": ["layout.ts"],
   "@lodestory/sdk/navigation-layout": ["navigation-layout.ts"],
   "@lodestory/sdk/settings": ["settings.ts"],

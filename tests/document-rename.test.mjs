@@ -72,6 +72,8 @@ test("folder rename preserves open descendant tabs, selection, and edits queued 
   await workspace.service.open("elsewhere.txt");
   await workspace.service.open("notes/one.txt");
   await workspace.service.open("notes/sub/two.txt");
+  const openedIds = Array.from(workspace.service.getSnapshot().documents, document => document.openId);
+  assert.equal(new Set(openedIds).size, 3);
   const activeBefore = workspace.service.getSnapshot().activeId;
   let liveEditorText = "原文:notes/sub/two.txt";
   const oldActiveId = activeBefore;
@@ -91,6 +93,7 @@ test("folder rename preserves open descendant tabs, selection, and edits queued 
 
   const snapshot = workspace.service.getSnapshot();
   assert.deepEqual(Array.from(snapshot.documents, ({path}) => path), ["elsewhere.txt", "archive/one.txt", "archive/sub/two.txt"]);
+  assert.deepEqual(Array.from(snapshot.documents, document => document.openId), openedIds);
   assert.equal(snapshot.activeId, encodeURIComponent("archive/sub/two.txt"));
   assert.equal(snapshot.documents[2].content, "重命名期间的最新输入");
   assert.equal(files.files.find(file => file.path === "archive/sub/two.txt").content, "重命名期间的最新输入");

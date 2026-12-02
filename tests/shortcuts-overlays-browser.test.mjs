@@ -35,7 +35,7 @@ test("shortcut overlay isolation follows UI surfaces and releases after dismissa
   page.on("pageerror", error => errors.push(error.message));
   const modifier = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform) ? "Meta" : "Control");
   const pressShortcut = key => page.keyboard.press(`${modifier}+${key}`);
-  const tabs = page.locator(".document-tab-select");
+  const tabs = page.locator(".workbench-tab-select");
   const file = name => page.locator(".file-tree").getByRole("button", {name, exact: true});
   const editor = page.getByRole("textbox", {name: "文档正文", exact: true});
 
@@ -46,7 +46,7 @@ test("shortcut overlay isolation follows UI surfaces and releases after dismissa
   await file("已有章节.txt").dblclick();
   await editor.waitFor();
   await tabs.click({button: "right"});
-  const menu = page.getByRole("menu", {name: "已有章节.txt标签操作", exact: true});
+  const menu = page.getByRole("menu", {name: "已有章节.txt页签操作", exact: true});
   await menu.waitFor();
   await pressShortcut("w");
   assert.equal(await tabs.count(), 1, "a context menu keeps the underlying document open");

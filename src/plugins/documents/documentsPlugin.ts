@@ -13,7 +13,7 @@ type ManagedSession = {
   disposal?: Promise<void>;
 };
 
-/** Owns document tab membership and selection; project storage owns byte buffers and persistence. */
+/** Owns opened documents and selection; project storage owns byte buffers and persistence. */
 export function createDocumentsPlugin(): Plugin {
   let cleanup: (() => Promise<void>) | undefined;
   return {

@@ -3,6 +3,8 @@ import type {Plugin} from "@lodestory/sdk";
 import {documentCreateRequested, documentRevealRequested, documentsKey} from "@lodestory/sdk/documents";
 import {layoutKey, type LayoutContent} from "@lodestory/sdk/layout";
 import {workbenchKey} from "@lodestory/sdk/workbench";
+import {workbenchTabsKey} from "@lodestory/sdk/workbench-tabs";
+import {shortcutsKey} from "@lodestory/sdk/shortcuts";
 import {bodyEditorDefaultEditorsConfig, bodyEditorKey, type EditorFormat} from "@lodestory/sdk/body-editor";
 import {configKey} from "@lodestory/sdk/config";
 import {uiKey} from "@lodestory/sdk/ui";
@@ -11,6 +13,7 @@ import {BodyEditor} from "./BodyEditorView";
 import {bodyEditorContentIds} from "./bodyEditorContentIds";
 import {createBodyEditorModel, type BodyEditorModel} from "./bodyEditorModel";
 import {createBodyEditorRegistry} from "./bodyEditorRegistry";
+import {connectDocumentTabs, registerDocumentTabSource} from "./documentTabSource";
 
 /** 文稿正文与焦点恢复的独立提供者，不拥有文档工作区。 */
 export function createBodyEditorPlugin(): Plugin {
@@ -22,7 +25,7 @@ export function createBodyEditorPlugin(): Plugin {
   let removeConfig: (() => void) | undefined;
   return {
     id: "body-editor",
-    requires: [workbenchKey, documentsKey, layoutKey, uiKey, configKey, i18nKey],
+    requires: [workbenchKey, documentsKey, layoutKey, uiKey, configKey, i18nKey, workbenchTabsKey, shortcutsKey],
     provides: [bodyEditorKey],
     activate(context) {
       const workbench = context.get(workbenchKey);
@@ -31,6 +34,10 @@ export function createBodyEditorPlugin(): Plugin {
       const i18n = context.get(i18nKey);
       const ui = context.get(uiKey);
       const config = context.get(configKey);
+      const tabs = context.get(workbenchTabsKey);
+      const shortcuts = context.get(shortcutsKey);
+      const {source, removeScope} = registerDocumentTabSource(tabs, workbench, documents, layout, i18n, shortcuts);
+      removeContents.push(context.track(source), removeScope);
       removeConfig = config.register(bodyEditorDefaultEditorsConfig);
       const defaults = config.getSnapshot(bodyEditorDefaultEditorsConfig);
       const editorRegistry = createBodyEditorRegistry(defaults, () => {
@@ -66,11 +73,17 @@ export function createBodyEditorPlugin(): Plugin {
             documentCreateRequested,
             parentPath === undefined ? {sessionId: session.id} : {sessionId: session.id, parentPath},
           ));
+          let disconnectTabs: () => void;
+          try { disconnectTabs = connectDocumentTabs(source, session.id, workspace, i18n); }
+          catch (error) { model.dispose(); throw error; }
           models.set(session.id, model);
           return {
             dispose() {
-              try { model.dispose(); }
-              finally { if (models.get(session.id) === model) models.delete(session.id); }
+              try { disconnectTabs(); }
+              finally {
+                try { model.dispose(); }
+                finally { if (models.get(session.id) === model) models.delete(session.id); }
+              }
             },
           };
         },

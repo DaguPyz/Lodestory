@@ -1,5 +1,6 @@
 import type {AssetCatalog, AssetCatalogAssetDetails, AssetCatalogSnapshot} from "@lodestory/sdk/asset-catalog";
-import type {EditorCompletion, EditorHighlightInfo, EditorHighlightInfoSection, EditorHighlightPreview, EditorHighlights} from "@lodestory/sdk/body-editor";
+import type {AssetEditorService} from "@lodestory/sdk/asset-editor";
+import type {EditorCompletion, EditorContextMenuAction, EditorHighlightInfo, EditorHighlightInfoSection, EditorHighlightPreview, EditorHighlights} from "@lodestory/sdk/body-editor";
 import type {AssetCompletionMessage, AssetCompletionReply, AssetTextHighlight, AssetTextQuery} from "./assetCompletionProtocol";
 
 type Query = {
@@ -9,8 +10,13 @@ type Query = {
 };
 const emptyPreview: readonly EditorHighlightInfo[] = [];
 
-export function createAssetCompletionSource(catalog: AssetCatalog): EditorCompletion & {highlights: EditorHighlights; dispose(): void} {
+export function createAssetCompletionSource(catalog: AssetCatalog, objectMenu?: {
+  editor: AssetEditorService;
+  sessionId: string;
+  t(label: string): string;
+}): EditorCompletion & {highlights: EditorHighlights; dispose(): void} {
   let snapshot = catalog.getSnapshot();
+  let objectActions = objectMenu?.editor.getObjectActions?.();
   const details = catalog.details;
   const worker = new Worker(new URL("./assetCompletionWorker.ts", import.meta.url), {type: "module"});
   const listeners = new Set<() => void>();
@@ -18,7 +24,8 @@ export function createAssetCompletionSource(catalog: AssetCatalog): EditorComple
   let pendingIndex: AssetCatalogSnapshot | undefined = snapshot;
   let inFlight: "index" | Query | undefined;
   const pending: Partial<Record<AssetTextQuery["kind"], Query>> = {};
-  let unsubscribe = () => {};
+  let unsubscribeCatalog = () => {};
+  let unsubscribeActions = () => {};
   let previewLookup: ReturnType<typeof indexPreviewMetadata> | undefined;
 
   function available() { return alive && snapshot.loaded && !snapshot.blocked && snapshot.assets.length > 0; }
@@ -34,7 +41,7 @@ export function createAssetCompletionSource(catalog: AssetCatalog): EditorComple
     if (!alive) return;
     alive = false;
     try {
-      unsubscribe();
+      try { unsubscribeActions(); } finally { unsubscribeCatalog(); }
     } finally {
       worker.onmessage = worker.onerror = worker.onmessageerror = null;
       worker.terminate();
@@ -76,7 +83,7 @@ export function createAssetCompletionSource(catalog: AssetCatalog): EditorComple
   worker.onerror = event => { event.preventDefault(); dispose(); };
   worker.onmessageerror = dispose;
   try {
-    unsubscribe = catalog.subscribe(() => {
+    unsubscribeCatalog = catalog.subscribe(() => {
       const next = catalog.getSnapshot();
       const indexChanged = snapshot.assets !== next.assets || snapshot.types !== next.types || snapshot.loaded !== next.loaded;
       if (!indexChanged && snapshot.blocked === next.blocked) return;
@@ -88,6 +95,12 @@ export function createAssetCompletionSource(catalog: AssetCatalog): EditorComple
       }
       notify();
       pump();
+    });
+    if (objectMenu?.editor.getObjectActions) unsubscribeActions = objectMenu.editor.subscribe(() => {
+      const next = objectMenu.editor.getObjectActions?.();
+      if (objectActions === next) return;
+      objectActions = next;
+      notify();
     });
     pump();
   } catch (error) {
@@ -115,6 +128,36 @@ export function createAssetCompletionSource(catalog: AssetCatalog): EditorComple
     listeners.add(listener);
     return () => { listeners.delete(listener); };
   }
+  function menuActions(ids: readonly string[]): readonly EditorContextMenuAction[] {
+    const actions = objectActions;
+    if (!objectMenu || !actions?.length || !available()) return [];
+    const {sessionId, t} = objectMenu;
+    const {assets, types} = previewLookup ??= indexPreviewMetadata(snapshot);
+    const targets = ids.map(id => assets.get(id)).filter(asset => asset !== undefined);
+    const categories = targets.map(asset => (asset.typeId && types.get(asset.typeId)) || t("未分类"));
+    return targets.flatMap((asset, index) => {
+      const target = {sessionId, assetId: asset.id};
+      const category = categories[index];
+      const repeatedCategory = categories.indexOf(category) !== categories.lastIndexOf(category);
+      const description = repeatedCategory && asset.description.trim().split(/\r?\n/, 1)[0];
+      const detail = repeatedCategory ? `${category} ${index + 1}${description ? ` · ${description}` : ""}` : category;
+      return actions.flatMap(action => {
+        const visible = () => typeof action.visible === "function" ? action.visible(target) : action.visible !== false;
+        const disabled = () => typeof action.disabled === "function" ? action.disabled(target) : action.disabled === true;
+        if (!visible()) return [];
+        const label = t(action.label);
+        return [{
+          id: JSON.stringify([action.id, asset.id]), label: targets.length > 1 ? `${label} · ${detail}` : label,
+          icon: action.icon, shortcut: action.shortcut, restoreFocus: action.restoreFocus, disabled: disabled(),
+          async run() {
+            if (available() && objectActions?.includes(action) && snapshot.assets.includes(asset) && visible() && !disabled()) {
+              await action.onSelect(target);
+            }
+          },
+        }];
+      });
+    });
+  }
   function createPreview(ids: readonly string[]): EditorHighlightPreview {
     let last: AssetCatalogSnapshot | undefined;
     let lastDetails: readonly (AssetCatalogAssetDetails | null)[] | undefined;
@@ -122,6 +165,7 @@ export function createAssetCompletionSource(catalog: AssetCatalog): EditorComple
     return {
       key: ids.join(","),
       targetIds: Object.freeze([...ids]),
+      getContextMenuActions: () => menuActions(ids),
       subscribe(listener) {
         if (!alive) return () => {};
         const unsubscribeDetails = details?.subscribe(listener);

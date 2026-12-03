@@ -1,4 +1,4 @@
-import type {EditorHighlight, EditorHighlightPreview, EditorHighlights} from "@lodestory/sdk/body-editor";
+import type {EditorHighlight, EditorHighlights} from "@lodestory/sdk/body-editor";
 
 // Cover words that cross the viewport edge and reuse nearby matches when scrolling.
 const context = 128;
@@ -76,7 +76,7 @@ export function createPlainTextHighlights(source: EditorHighlights, repaint: () 
 }
 
 export function appendStyledText(element: HTMLElement, text: string, rowFrom: number,
-  selection: {from: number; to: number; className: string}, targetByElement: WeakMap<Element, EditorHighlightPreview>,
+  selection: {from: number; to: number; className: string}, targetByElement: WeakMap<Element, EditorHighlight>,
   ranges: readonly EditorHighlight[] = []) {
   let cursor = rowFrom;
   let low = 0, high = ranges.length;
@@ -107,7 +107,7 @@ export function appendStyledText(element: HTMLElement, text: string, rowFrom: nu
         }
         if (match.preview) {
           span.dataset.inspectable = "";
-          targetByElement.set(span, match.preview);
+          targetByElement.set(span, match);
         }
         appendThrough(end, span);
         parent.append(span);

@@ -1,4 +1,4 @@
-import type {ComponentType} from "react";
+import type {ComponentType, ReactNode} from "react";
 import type {ConfigItem} from "./config.js";
 import {createServiceKey} from "./ServiceKey.js";
 import type {PluginContribution} from "./Plugin.js";
@@ -13,6 +13,8 @@ export const bodyEditorContentIds = Object.freeze({main: "body-editor.main"} as 
 export type EditorContextMenuAction = Readonly<{
     id: string;
     label: string;
+    icon?: ReactNode;
+    shortcut?: string;
     disabled?: boolean;
     /** Disable automatic focus restoration when the action sets its own focus. */
     restoreFocus?: boolean;
@@ -26,8 +28,8 @@ export type EditorHandle = Readonly<{
     flushContent?(currentContent?: string): string;
     /** Reveal a verified range in visible text without changing document content. */
     revealSearchRange?(target: EditorSearchRange): boolean;
-    /** 每次调用返回当前可用的菜单操作快照。 */
-    getContextMenuActions?(): readonly EditorContextMenuAction[];
+    /** 返回当前菜单操作。传入打开菜单时的触发元素，该元素可能在选中菜单项前已被重绘替换。 */
+    getContextMenuActions?(target?: Element | null): readonly EditorContextMenuAction[];
 }>;
 export type EditorSearchRange = Readonly<{text: string; start: number; end: number}>;
 export type EditorSearchTarget = Readonly<{documentId: string; content: string; range: EditorSearchRange}>;
@@ -70,6 +72,8 @@ export type EditorHighlightPreview = Readonly<{
     targetIds?: readonly string[];
     /** A stable snapshot until the data changes. Empty when the target or source is withdrawn. */
     getSnapshot(): readonly EditorHighlightInfo[];
+    /** Live actions on this highlight. Changes are reported by the highlight source. */
+    getContextMenuActions?(): readonly EditorContextMenuAction[];
     subscribe(listener: () => void): () => void;
 }>;
 

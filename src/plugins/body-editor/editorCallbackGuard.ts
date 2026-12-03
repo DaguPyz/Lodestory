@@ -39,9 +39,9 @@ export function createEditorCallbackGuard(
       ...(handle.revealSearchRange ? {revealSearchRange(target: Parameters<NonNullable<EditorHandle["revealSearchRange"]>>[0]) {
         return isValid() && currentHandle === handle ? handle.revealSearchRange!(target) : false;
       }} : {}),
-      ...(getActions ? {getContextMenuActions() {
+      ...(getActions ? {getContextMenuActions(target?: Element | null) {
         if (!isValid() || currentHandle !== handle) return [];
-        return getActions.call(handle).map(action => ({
+        return getActions.call(handle, target).map(action => ({
           ...action,
           run() {
             if (!isValid() || currentHandle !== handle) return;

@@ -13,6 +13,7 @@
       import { encodeAssetGroupFallback, VALIDATE_AND_ENCODE_GROUP } from "/src/plugins/asset-management/assetObjectFiles.ts";
       const query = new URLSearchParams(location.search);
       const scenario = query.get("scenario");
+      const manuscriptRelations = scenario === "asset-template-workspace-manuscript-relations";
       const encode = text => Array.from(new TextEncoder().encode(text));
       const decodeBase64 = value => Array.from(atob(value), char => char.charCodeAt(0));
       function encodedFile(path, bytes) {
@@ -59,6 +60,7 @@
         if (!state) {
           const files = new Map([["正文/已有章节.txt", encode("这是已有文稿。")], ["故事大纲.txt", encode("故事的大纲。")]]);
           if (scenario === "asset-template-workspace-highlight-cards") files.set("故事大纲.txt", encode("\uFEFF林舟回到山门。\r\n"));
+          if (manuscriptRelations) files.set("故事大纲.txt", encode("林舟在山门遇见顾长风。\n书架上放着一册御风诀。"));
           if (scenario === "document-search") files.set("正文/已有章节.txt", encode("标题\n第一行 强调词 和 链接词。\n第二行内容。\n列表甲 列表乙。左 右 表格词 其他"));
           state = {files, directories: new Set(["", "正文", "资料"]), calls: []};
           if (scenario?.startsWith("asset-template-workspace")) {
@@ -163,8 +165,10 @@
                 ]),
                 {id: oldAssetId, name: "旧设定", description: "整理前留下的对象", typeId: null, values: {[customId]: "旧资料保留"}},
             ];
+            if (manuscriptRelations) workspaceAssets.push({id: "40000000-0000-4000-8000-000000000009",
+              name: "御风诀", description: "以功法为名的游侠", typeId: peopleId, values: {}});
             writeAssetGroups(state, workspaceAssets, workspaceFields);
-            if (scenario === "asset-template-workspace-timeline-relations") {
+            if (manuscriptRelations || scenario === "asset-template-workspace-timeline-relations") {
               const [student, enemy, teacher] = workspaceAssets;
               state.directories.add(".lodestory/asset-relations");
               files.set(".lodestory/asset-relations/relations.json", encode(JSON.stringify({
@@ -470,18 +474,21 @@
         return { project: opened, projects: records };
       }, { shouldMockEvents: true });
       const layoutTest = new URLSearchParams(location.search).get("layout");
-      if (layoutTest === "alternative" || layoutTest === "probes") {
+      if (manuscriptRelations || layoutTest === "alternative" || layoutTest === "probes") {
         const {createAppRuntime} = await import("/src/app/createAppRuntime.ts");
         const {createAppPlugins} = await import("/src/app/appPlugins.ts");
         let plugins = createAppPlugins();
         if (layoutTest === "alternative") {
           const {createAlternativeLayoutPlugin} = await import("./alternativeLayout.tsx");
           plugins = plugins.map(plugin => plugin.id === "default-layout" ? createAlternativeLayoutPlugin() : plugin);
-        } else {
+        } else if (layoutTest === "probes") {
           const {createLayoutProbesPlugin} = await import("./layout-probes.tsx");
           plugins = [...plugins, createLayoutProbesPlugin()];
         }
-        await createAppRuntime(plugins);
+        const runtime = await createAppRuntime(plugins);
+        if (manuscriptRelations) window.__projectFixture = Object.freeze({...window.__projectFixture,
+          removeRelationGraph: () => runtime.unmount("asset-relation-graph"),
+        });
       } else {
         await import("/src/main.tsx");
         if (query.get("autoCards") === "1" && scenario === "asset-template-workspace-masonry") {

@@ -83,9 +83,12 @@ export default function PlainTextEditor(props: EditorProps & {i18n?: I18nService
       instance.setHighlights(current.current.active ? current.current.highlights : undefined);
       current.current.onReady({
         focus() { if (alive && current.current.active) instance?.focus(); },
-        getContextMenuActions() {
-          if (!alive || !instance?.canComplete()) return [];
-          return [{id: "show-completion", label: translator.current("显示补全"), restoreFocus: false, run: () => instance?.openCompletion()}];
+        getContextMenuActions(target) {
+          if (!alive || !instance || !current.current.active) return [];
+          const preview = target && instance.getContextMenuPreview(target);
+          const actions = preview ? preview.getContextMenuActions?.() ?? [] : [];
+          if (!instance.canComplete()) return actions;
+          return [{id: "show-completion", label: translator.current("显示补全"), restoreFocus: false, run: () => instance?.openCompletion()}, ...actions];
         },
         revealSearchRange(target) {
           if (!alive || !instance || !current.current.active || instance.getContent() !== target.text

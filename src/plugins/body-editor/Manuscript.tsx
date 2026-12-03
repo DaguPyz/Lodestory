@@ -7,6 +7,8 @@ import type {EditorDefinition, EditorFormat, EditorHandle, EditorProps} from "@l
 import {ContextMenuRegion, type MenuEntry} from "../context-menu";
 import {createEditorCallbackGuard, type EditorCallbackGuard} from "./editorCallbackGuard";
 
+type ManuscriptMenuContext = Readonly<{documentId: string; target: Element | null}>;
+
 export function Manuscript({t = sourceText, document, visible, active, readOnly = false, format, definition, connectSources, floatingLayer, onChange, onSave, onEditorReady}: {
   t?: Translate;
   document: OpenDocument;
@@ -44,17 +46,21 @@ export function Manuscript({t = sourceText, document, visible, active, readOnly 
   const editorActive = active && visible;
   const sources = useMemo(() => format && connectSources?.(format), [connectSources, format]);
   const editorActions = editorHandle?.getContextMenuActions?.() ?? [];
+  const [, refreshMenu] = useState(0);
+  useEffect(() => {
+    if (editorActive && sources) return sources.highlights?.subscribe(() => refreshMenu(version => version + 1));
+  }, [editorActive, sources]);
 
-  const menuItems = (contextDocumentId: string): readonly MenuEntry<string>[] => {
+  const menuItems = ({documentId: contextDocumentId, target}: ManuscriptMenuContext): readonly MenuEntry<ManuscriptMenuContext>[] => {
     const current = latest.current;
     if (contextDocumentId !== current.documentId) return [];
-    const actions = current.handle?.getContextMenuActions?.() ?? [];
+    const actions = current.handle?.getContextMenuActions?.(target) ?? [];
     const generation = current.generation;
     const handle = current.handle;
-    const entries: MenuEntry<string>[] = [{
+    const entries: MenuEntry<ManuscriptMenuContext>[] = [{
       id: "save", label: t("保存"),
       disabled: current.readOnly || current.saveState === "saving",
-      onSelect: id => {
+      onSelect: ({documentId: id}) => {
         const now = latest.current;
         if (id !== contextDocumentId || now.documentId !== contextDocumentId
           || !now.visible || !now.active || now.readOnly || now.saveState === "saving") return;
@@ -66,14 +72,16 @@ export function Manuscript({t = sourceText, document, visible, active, readOnly 
       entries.push({
         id: `editor:${generation}:${action.id}`,
         label: action.label,
+        icon: action.icon,
+        shortcut: action.shortcut,
         restoreFocus: action.restoreFocus,
         disabled: !current.visible || !current.active || current.readOnly || action.disabled,
-        onSelect: id => {
+        onSelect: ({documentId: id}) => {
           const now = latest.current;
           if (id !== contextDocumentId || now.documentId !== contextDocumentId
             || !now.visible || !now.active || now.readOnly
             || now.handle !== handle || now.generation !== generation) return;
-          const liveAction = now.handle?.getContextMenuActions?.().find(candidate => candidate.id === action.id);
+          const liveAction = now.handle?.getContextMenuActions?.(target).find(candidate => candidate.id === action.id);
           if (!liveAction || liveAction.disabled) return;
           return liveAction.run();
         },
@@ -83,7 +91,8 @@ export function Manuscript({t = sourceText, document, visible, active, readOnly 
   };
 
   return (
-    <ContextMenuRegion context={document.id} label={t("{fileName}文稿操作", {values: {fileName: document.fileName}})}
+    <ContextMenuRegion resolveContext={target => ({documentId: document.id, target})}
+      label={t("{fileName}文稿操作", {values: {fileName: document.fileName}})}
       mode={editorActions.length ? "custom" : undefined} items={menuItems}>
     <section
       className="editor-document"

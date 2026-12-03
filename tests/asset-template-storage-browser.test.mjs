@@ -454,6 +454,73 @@ test("object menus open and reuse a standalone relationship graph tab", async t 
   });
 });
 
+test("manuscript menus use the right-clicked asset and update when the graph is withdrawn", async t => {
+  await withProjectPage(t, "asset-template-workspace-manuscript-relations", async ({send, evaluate, pageErrors}) => {
+    const menu = `document.querySelector('.context-menu-popup[data-open][aria-label="故事大纲.txt文稿操作"]')`;
+    const entries = `Array.from(${menu}?.querySelectorAll('[role="menuitem"]') ?? [])`;
+    const menuLabels = () => evaluate(`${entries}.map(item => item.textContent.trim())`);
+    const center = ".asset-relation-graph-frame .timeline-focus-relation-center-node";
+    const graphTabs = `document.querySelectorAll('.workbench-tab-select[title="资产关系网"]')`;
+    const draftTab = `document.querySelector('.workbench-tab-select[title="故事大纲.txt"]')`;
+    const {mouse, escape} = templatePointerInput(send);
+
+    async function openMenu(name) {
+      const target = name === undefined ? `editor?.querySelector('.plain-text-viewport')`
+        : `Array.from(editor?.querySelectorAll('.plain-text-viewport [data-inspectable]') ?? [])
+          .find(span => span.textContent === ${JSON.stringify(name)})`;
+      const point = await waitFor(() => evaluate(`(() => {
+        const editor = document.querySelector('.editor-document:not([hidden])');
+        const node = ${target};
+        const rect = node?.getBoundingClientRect();
+        if (!rect?.width || !rect.height) return null;
+        const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+        return node.contains(document.elementFromPoint(x, y)) ? {x, y} : null;
+      })()`), "The manuscript target did not appear.");
+      await mouse("mousePressed", point, 2, "right");
+      await mouse("mouseReleased", point, 0, "right");
+      await waitFor(() => evaluate(`Boolean(${menu})`), "The manuscript context menu did not open.");
+    }
+
+    await clickButton(evaluate, "打开项目 测试故事");
+    await send("Emulation.setEmulatedMedia", {features: [{name: "prefers-reduced-motion", value: "reduce"}]});
+    const draft = `document.querySelector('.file-tree button[title="故事大纲.txt"]')`;
+    await waitFor(() => evaluate(`Boolean(${draft})`), "The manuscript did not appear in the file tree.");
+    await evaluate(`${draft}.click()`);
+    await openMenu();
+    assert.deepEqual(await menuLabels(), ["保存", "显示补全"]);
+    await escape();
+
+    await openMenu("林舟");
+    assert.deepEqual(await menuLabels(), ["保存", "显示补全", "查看关系网"]);
+    assert.equal(await evaluate(`Boolean(${entries}[2].querySelector('.context-menu-icon svg'))`), true);
+    if (process.env.LODESTORY_UI_SCREENSHOTS) {
+      await mkdir(process.env.LODESTORY_UI_SCREENSHOTS, {recursive: true});
+      const screenshot = await send("Page.captureScreenshot", {format: "png"});
+      await writeFile(path.join(process.env.LODESTORY_UI_SCREENSHOTS, "manuscript-asset-context-menu.png"), Buffer.from(screenshot.data, "base64"));
+    }
+    await evaluate(`${entries}[2].click()`);
+    await waitFor(() => evaluate(`document.querySelector('${center} h2')?.textContent === "林舟"`), "The manuscript did not open its asset graph.");
+    await evaluate(`${draftTab}.click()`);
+
+    await openMenu("御风诀");
+    assert.deepEqual(await menuLabels(), ["保存", "显示补全", "查看关系网 · 功法", "查看关系网 · 人物"]);
+    await evaluate(`${entries}[2].click()`);
+    await waitFor(() => evaluate(`document.querySelector('${center} .timeline-focus-asset-type')?.textContent === "功法"`),
+      "The graph did not use the selected same-name asset.");
+    assert.equal(await evaluate(`${graphTabs}.length`), 1);
+    await evaluate(`${draftTab}.click()`);
+
+    await openMenu("林舟");
+    await evaluate("window.__projectFixture.removeRelationGraph()");
+    await waitFor(() => menuLabels().then(labels => !labels.includes("查看关系网")), "The open menu retained the withdrawn graph action.");
+    assert.equal(await evaluate(`${graphTabs}.length`), 0);
+    await escape();
+    await openMenu("林舟");
+    assert.deepEqual(await menuLabels(), ["保存", "显示补全"]);
+    assert.deepEqual(pageErrors, []);
+  });
+});
+
 test("the assembled timeline displays stored asset relations without editing the project", async t => {
   await withProjectPage(t, "asset-template-workspace-timeline-relations", async ({send, evaluate, pageErrors}) => {
     const path = ".lodestory/asset-relations/relations.json";

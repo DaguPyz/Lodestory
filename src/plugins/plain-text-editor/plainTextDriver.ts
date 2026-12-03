@@ -1,4 +1,4 @@
-import type {EditorCompletion, EditorHighlightPreview, EditorHighlights} from "@lodestory/sdk/body-editor";
+import type {EditorCompletion, EditorHighlight, EditorHighlightPreview, EditorHighlights} from "@lodestory/sdk/body-editor";
 import {createPlainTextModel, normalizeInsertedText} from "./textModel";
 import {createPlainTextHistory} from "./history";
 import {nextTextBoundary, previousTextBoundary, TextLayout} from "./textLayout";
@@ -46,7 +46,7 @@ export function createPlainTextDriver(root: HTMLElement, initialContent: string,
   let completionFrame = 0;
   let highlightSource: EditorHighlights | undefined;
   let highlights: ReturnType<typeof createPlainTextHighlights> | undefined;
-  const previewTargets = new WeakMap<Element, EditorHighlightPreview>();
+  const previewTargets = new WeakMap<Element, EditorHighlight>();
   let previewPress: {pointerId: number; x: number; y: number; preview: EditorHighlightPreview} | undefined;
   const disposers: (() => void)[] = [];
   const viewport = document.createElement("div");
@@ -618,7 +618,7 @@ export function createPlainTextDriver(root: HTMLElement, initialContent: string,
     previewPress = undefined;
     if (event.button !== 0) return;
     event.preventDefault();
-    const preview = event.target instanceof Element && previewTargets.get(event.target);
+    const preview = event.target instanceof Element && previewTargets.get(event.target)?.preview;
     if (!composing && preview && callbacks.onInspect && (event.metaKey || event.ctrlKey)) {
       completion?.close();
       previewPress = {pointerId: event.pointerId, x: event.clientX, y: event.clientY, preview};
@@ -648,7 +648,7 @@ export function createPlainTextDriver(root: HTMLElement, initialContent: string,
     if (!press) { endDrag(); return; }
     const target = event.target;
     if (event.pointerId !== press.pointerId || Math.hypot(event.clientX - press.x, event.clientY - press.y) > 4
-      || !(target instanceof Element) || previewTargets.get(target)?.key !== press.preview.key) return;
+      || !(target instanceof Element) || previewTargets.get(target)?.preview?.key !== press.preview.key) return;
     const {left, top, bottom} = target.getBoundingClientRect();
     callbacks.onInspect?.({preview: press.preview, anchor: {left, top, bottom}});
   }));
@@ -732,6 +732,15 @@ export function createPlainTextDriver(root: HTMLElement, initialContent: string,
     },
     openCompletion,
     canComplete() { return !readOnly && !composing && (completion?.isAvailable() ?? false); },
+    getContextMenuPreview(target: Element) {
+      if (destroyed || readOnly || composing || !highlights) return undefined;
+      const ranges = highlights.ranges();
+      if (target === input) return ranges.find(range => range.from <= selection.head && selection.head < range.to)?.preview;
+      const hit = previewTargets.get(target);
+      if (!hit?.preview) return undefined;
+      // Virtual rows may be replaced while the menu has focus. Validate the original hit against live ranges.
+      return ranges.find(range => range.from === hit.from && range.to === hit.to && range.preview?.key === hit.preview?.key)?.preview;
+    },
     getDebugState() {
       return {length: model.length, lineCount: model.lineCount, renderedLines: layer.childElementCount,
         selection: {...selection}, readOnly, visualRows: layout.rowCount};

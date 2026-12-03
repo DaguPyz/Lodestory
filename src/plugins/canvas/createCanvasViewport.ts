@@ -55,7 +55,7 @@ export function createCanvasViewport(
     },
     zoomTo,
     resetZoom: () => zoomTo(1),
-    resetView: () => update({x: 0, y: 0}, 1),
+    resetView: (center = {x: 0, y: 0}) => update(center, 1),
     dispose() {
       if (snapshot.disposed) return;
       snapshot = Object.freeze({...snapshot, disposed: true});

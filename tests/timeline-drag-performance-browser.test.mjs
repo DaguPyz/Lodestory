@@ -221,6 +221,45 @@ test("timeline canvas virtualizes dense events and preserves real drag, zoom, ed
       && document.querySelector('.timeline-axis-svg')?.getAttribute('width') === '1200')`),
     "The real timeline canvas did not finish its initial render.");
     await waitForFrame();
+    const initialView = await view();
+
+    await t.test("opens and resets at the first event near the left edge at 100%", async () => {
+      const frame = ".timeline-canvas-frame";
+      const firstMarker = '.timeline-event-axis-marker[data-timeline-event-id="00000000-0000-4000-8000-000000001001"]';
+      const firstEventX = () => evaluate(`(() => {
+        const marker = document.querySelector(${JSON.stringify(firstMarker)});
+        if (!marker) return null;
+        const rect = marker.getBoundingClientRect();
+        return rect.left + rect.width / 2 - document.querySelector(${JSON.stringify(frame)}).getBoundingClientRect().left;
+      })()`);
+      assert.equal(await firstEventX(), 48, "the earliest event starts in the left inset even before the story origin");
+      assert.equal(initialView.zoom, 1);
+
+      await fixture("setView", {x: 0, y: 125}, 2);
+      const moved = await view();
+      await fixture("setActive", false);
+      await waitForFrame();
+      await fixture("setActive", true);
+      await waitForFrame();
+      assert.deepEqual(await view(), moved, "returning to an existing viewport retains its position and zoom");
+      await clickButtonNamed("回到原点");
+      await waitForFrame();
+      assert.deepEqual(await view(), initialView, "the reset button returns to the opening view");
+      assert.equal(await firstEventX(), 48);
+
+      await evaluate(`document.querySelector(${JSON.stringify(frame)}).style.width = '760px'`);
+      await waitFor(() => evaluate("document.querySelector('.timeline-axis-svg').getAttribute('width') === '760'"), "The timeline did not resize.");
+      await evaluate(`document.querySelector('${frame} > .canvas-surface').focus()`);
+      await cdp("Input.dispatchKeyEvent", {type: "keyDown", key: "Home", code: "Home", windowsVirtualKeyCode: 36});
+      await cdp("Input.dispatchKeyEvent", {type: "keyUp", key: "Home", code: "Home", windowsVirtualKeyCode: 36});
+      await waitForFrame();
+      assert.equal(await firstEventX(), 48, "Home uses the same inset at the new width");
+      assert.equal((await view()).zoom, 1);
+      await evaluate(`document.querySelector(${JSON.stringify(frame)}).style.removeProperty('width')`);
+      await waitFor(() => evaluate("document.querySelector('.timeline-axis-svg').getAttribute('width') === '1200'"), "The timeline did not restore its width.");
+      await fixture("setView", {x: 0, y: 0}, 1);
+      await waitForFrame();
+    });
 
     await t.test("grows the axis, ticks, labels, then branches in order with bounded animation work", async () => {
       await fixture("setAnimationEvents", true);
@@ -548,7 +587,7 @@ test("timeline canvas virtualizes dense events and preserves real drag, zoom, ed
         && Math.abs(anchoredWorldAfter.y - worldAnchor.y) < 1e-8, "zoom keeps the world point under the cursor fixed");
       await clickButtonNamed("回到原点");
       await waitForFrame();
-      assert.deepEqual(await view(), {center: {x: 0, y: 0}, zoom: 1}, "the Home control returns to the original view");
+      assert.deepEqual(await view(), initialView, "the reset control returns to the opening view after drag and zoom");
     });
 
     await t.test("reveals an out-of-view endpoint, edits an event after index 2048, and preserves opaque asset IDs", async () => {

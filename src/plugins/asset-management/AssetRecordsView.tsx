@@ -2,7 +2,7 @@ import type {Translate} from "@lodestory/sdk/i18n";
 import {useTranslation} from "../../utils/useTranslation";
 import {useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent} from "react";
 import {Button, Dialog, DialogActions, Icon, IconButton, SearchField, Textarea, TextField} from "@lodestory/ui";
-import type {AssetEditorPanel, AssetEditorService} from "@lodestory/sdk/asset-editor";
+import type {AssetEditorPanel, AssetEditorService, AssetObjectAction} from "@lodestory/sdk/asset-editor";
 import type {ContextMenuService, MenuEntry} from "@lodestory/sdk/context-menu";
 import type {AssetSessionResources} from "./assetManagementPlugin";
 import {useAssetProject, type AssetViewProps} from "./AssetManagementView";
@@ -13,6 +13,9 @@ import {AssetColorPicker} from "./AssetColorPicker";
 import {assetCardColorStyle, isAssetColor} from "./assetCardColor";
 import {displayedValue, orderedFields} from "./assetDisplayValue";
 import type {AssetFieldDefinition, AssetPropertyValue, AssetRecord} from "./assetSchemaStore";
+
+const emptyObjectActions: readonly AssetObjectAction[] = Object.freeze([]);
+const getEmptyObjectActions = () => emptyObjectActions;
 
 type AssetDraft = {
   kind: "create" | "edit";
@@ -72,6 +75,8 @@ function RecordsEditor({t, resource, active, canInteract, onOpenTypes, onOpenAss
   const [pending, setPending] = useState(false);
   const [editingPanels, setEditingPanels] = useState<ReadonlySet<string>>(() => new Set());
   const panels = useSyncExternalStore(assetEditor.subscribe, assetEditor.getPanels, assetEditor.getPanels);
+  const getObjectActions = assetEditor.getObjectActions ?? getEmptyObjectActions;
+  const objectActions = useSyncExternalStore(assetEditor.subscribe, getObjectActions, getObjectActions);
   const panelContainer = useRef<HTMLElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"list" | "cards">("list");
@@ -240,6 +245,17 @@ function RecordsEditor({t, resource, active, canInteract, onOpenTypes, onOpenAss
     const asset = assetFromListMenu(assetId);
     if (asset) confirmAssetRemoval(asset);
   }
+  function contributedObjectActions(resolveAsset: (assetId: string | null) => AssetRecord | undefined): MenuEntry<string | null>[] {
+    return objectActions.map(action => ({
+      id: action.id, label: t(action.label), icon: action.icon, shortcut: action.shortcut, restoreFocus: action.restoreFocus,
+      visible: assetId => assetId !== null && (typeof action.visible === "function" ? action.visible({sessionId, assetId}) : action.visible !== false),
+      disabled: assetId => !assetId || !resolveAsset(assetId)
+        || (typeof action.disabled === "function" ? action.disabled({sessionId, assetId}) : action.disabled === true),
+      onSelect: assetId => {
+        if (assetId && resolveAsset(assetId) && getObjectActions().includes(action)) return action.onSelect({sessionId, assetId});
+      },
+    }));
+  }
   function createObjectFromAssetMenu(assetId: string | null) {
     if (assetFromListMenu(assetId) && selectedType) newAsset();
   }
@@ -370,6 +386,7 @@ function RecordsEditor({t, resource, active, canInteract, onOpenTypes, onOpenAss
       restoreFocus: false, onSelect: returnToList},
     {id: "edit-object", label: t("编辑对象"), disabled: assetId => !assetFromMenu(assetId),
       restoreFocus: false, onSelect: assetId => editAsset(assetFromMenu(assetId))},
+    ...contributedObjectActions(assetFromMenu),
     {id: "delete-object", label: t("删除对象"), disabled: assetId => !assetFromMenu(assetId),
       restoreFocus: false, onSelect: removeAssetFromMenu},
   ];
@@ -380,11 +397,13 @@ function RecordsEditor({t, resource, active, canInteract, onOpenTypes, onOpenAss
       restoreFocus: false, onSelect: openTemplateSettingsFromAssetMenu},
     {id: "edit-object", label: t("编辑对象"), icon: <Icon name="pencil"/>, disabled: assetId => !assetFromListMenu(assetId),
       restoreFocus: false, onSelect: assetId => editAsset(assetFromListMenu(assetId))},
+    ...contributedObjectActions(assetFromListMenu),
     {id: "delete-object", label: t("删除对象"), icon: <Icon name="trash"/>, disabled: assetId => !assetFromListMenu(assetId),
       restoreFocus: false, onSelect: removeAssetFromListMenu},
   ] : [
     {id: "create-template", label: t("新建资产模板"), icon: <Icon name="plus"/>, disabled: assetId => !assetFromListMenu(assetId),
       restoreFocus: false, onSelect: createTemplateFromAssetMenu},
+    ...contributedObjectActions(assetFromListMenu),
     {id: "delete-object", label: t("删除对象"), icon: <Icon name="trash"/>, disabled: assetId => !assetFromListMenu(assetId),
       restoreFocus: false, onSelect: removeAssetFromListMenu},
   ];

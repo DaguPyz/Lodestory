@@ -20,8 +20,8 @@ Lodestory 插件使用的共享契约包，提供插件生命周期类型、能�
 - `@lodestory/sdk/canvas`：通用视口与画布表面服务类型，以及共享单例 `canvasKey`。
 - `@lodestory/sdk/timeline`：时间线列表快照、命令与打开服务，以及共享单例 `timelineKey`。
 - `@lodestory/sdk/asset-catalog`：按工作台会话读取只读资产目录快照，以及共享单例 `assetCatalogKey`。
-- `@lodestory/sdk/asset-editor` 提供 `assetEditorKey` 与对象编辑面板登记接口。
-- `@lodestory/sdk/asset-relations` 提供 `assetRelationsKey` 与按会话、资产 ID 查询关系的只读接口。
+- `@lodestory/sdk/asset-editor` 提供 `assetEditorKey` 与对象编辑面板、对象菜单动作的登记接口。
+- `@lodestory/sdk/asset-relations` 提供 `assetRelationsKey`、按会话和资产 ID 查询关系的只读接口，以及可选的图谱视图登记入口。
 - `@lodestory/sdk/workbench`：项目与工作台会话、参与者生命周期、快照和服务类型，以及共享单例 `workbenchKey`。
 - `@lodestory/sdk/workbench-tabs`：工作台页签的来源登记和操作契约，能力 ID 为 `app/workbench-tabs`。
 - `@lodestory/sdk/project-storage`：项目字节文件缓冲与存储服务类型，以及共享单例 `projectStorageKey`。

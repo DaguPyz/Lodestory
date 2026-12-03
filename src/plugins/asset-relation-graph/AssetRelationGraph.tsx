@@ -1,24 +1,21 @@
 import type {Translate} from "@lodestory/sdk/i18n";
-import {useCallback, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode} from "react";
-import type {AssetCatalog, AssetCatalogSnapshot} from "@lodestory/sdk/asset-catalog";
-import type {AssetRelationNetwork, AssetRelationSnapshot} from "@lodestory/sdk/asset-relations";
+import {useCallback, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent} from "react";
+import type {AssetCatalogSnapshot} from "@lodestory/sdk/asset-catalog";
+import type {AssetGraphFocus, AssetGraphOrigin, AssetRelationGraphProps, AssetRelationSnapshot} from "@lodestory/sdk/asset-relations";
 import type {CanvasService} from "@lodestory/sdk/canvas";
-import {Button, Icon} from "@lodestory/ui";
-import type {TimelineEvent} from "./timelineEventStore";
-import {getTimelineAssetOrbit, isRelationInViewport, layoutRelationLabels, relationLabelPosition, timelineFocusEventCenter, type OrbitSlot} from "./timelineAssetOrbit";
-import {groupFocusAssets, relationLabelsByAsset} from "./timelineFocusAssetData";
-import {useTimelineRelationViewport} from "./useTimelineRelationViewport";
-import {allRelationCategories, TimelineRelationCategoryFilter, type RelationCategoryFilter} from "./TimelineRelationCategoryFilter";
-import {TimelineTextZoomSwitch} from "./TimelineTextZoomSwitch";
-import "./timeline-focus-assets.css";
+import {Button, CanvasTextZoomSwitch, Icon} from "@lodestory/ui";
+import {getAssetOrbit, isRelationInViewport, layoutRelationLabels, relationLabelPosition, orbitCenter, type OrbitSlot} from "./assetOrbit";
+import {groupFocusAssets, relationLabelsByAsset} from "./assetGraphData";
+import {useAssetRelationViewport} from "./useAssetRelationViewport";
+import {allRelationCategories, AssetRelationCategoryFilter, type RelationCategoryFilter} from "./AssetRelationCategoryFilter";
+import "./asset-relation-graph.css";
 
 const emptySubscribe = () => () => {};
 const emptySnapshot = () => null;
 const fontSizeInPixels = () => Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
-export type AssetClickPosition = Readonly<{x: number; y: number; width: number}>;
-export type FocusedAsset = Readonly<{id: string; previous: FocusedAsset | null}>;
-export type TimelineFocusTarget = "timeline" | "event" | FocusedAsset;
+const emptyAssets: readonly string[] = [];
+const noBreadcrumbs: NonNullable<AssetRelationGraphProps["breadcrumbs"]> = [];
 
 const sceneInset = {top: 56, bottom: 72, horizontal: 24};
 const entrancePhaseCount = 3;
@@ -26,11 +23,11 @@ const sceneVariables = {
   "--timeline-focus-inset-top": `${sceneInset.top}px`,
   "--timeline-focus-inset-bottom": `${sceneInset.bottom}px`,
   "--timeline-focus-inset-inline": `${sceneInset.horizontal}px`,
-  "--timeline-focus-event-x": `${timelineFocusEventCenter.x}%`,
-  "--timeline-focus-event-y": `${timelineFocusEventCenter.y}%`,
+  "--timeline-focus-event-x": `${orbitCenter.x}%`,
+  "--timeline-focus-event-y": `${orbitCenter.y}%`,
 } as CSSProperties;
 
-function moveToCenter(element: HTMLElement, origin: AssetClickPosition) {
+function moveToCenter(element: HTMLElement, origin: AssetGraphOrigin) {
   const styles = getComputedStyle(element);
   const duration = Number.parseFloat(styles.getPropertyValue("--timeline-focus-center-duration"));
   if (!(duration > 0)) return;
@@ -100,21 +97,10 @@ function relationSegment(position: OrbitSlot, center: number, zoom: number, node
   return `M${center} ${center}L${center - offsetX * ratio} ${center - offsetY * ratio}`;
 }
 
-export function TimelineFocusAssets({t, canvas, event, catalog, network, focusedAsset, origin, size, closing, onFocusAsset, onNavigate, onBack, onExited, children}: {
+export function AssetRelationGraph({t, canvas, active, catalog, network, focusedAsset, origin, size, closing = false,
+  collection, breadcrumbs: prefix = noBreadcrumbs, breadcrumbLabel, onFocusAsset, onNavigate, onBack, onExited}: AssetRelationGraphProps & {
   t: Translate;
   canvas: CanvasService;
-  event: TimelineEvent;
-  catalog: AssetCatalog | null;
-  network: AssetRelationNetwork | null;
-  focusedAsset: FocusedAsset | null;
-  origin?: AssetClickPosition | null;
-  size: Readonly<{width: number; height: number}>;
-  closing: boolean;
-  onFocusAsset(id: string, origin: AssetClickPosition | null): void;
-  onNavigate(target: TimelineFocusTarget): void;
-  onBack(): void;
-  onExited(): void;
-  children: ReactNode;
 }) {
   const assetId = focusedAsset?.id;
   const snapshot = useSyncExternalStore<AssetCatalogSnapshot | null>(
@@ -130,25 +116,26 @@ export function TimelineFocusAssets({t, canvas, event, catalog, network, focused
   const [focusedPeerId, setFocusedPeerId] = useState<string>();
   const [scaleTextWithZoom, setScaleTextWithZoom] = useState(false);
   const [controlsTarget, setControlsTarget] = useState<HTMLDivElement | null>(null);
-  const [categorySelection, setCategorySelection] = useState<{asset: FocusedAsset; filter: RelationCategoryFilter} | null>(null);
+  const [categorySelection, setCategorySelection] = useState<{asset: AssetGraphFocus; filter: RelationCategoryFilter} | null>(null);
   const activeCategorySelection = categorySelection?.asset === focusedAsset ? categorySelection : null;
   const categoryFilter = activeCategorySelection?.filter ?? allRelationCategories;
   const changeCategoryFilter = useCallback((filter: RelationCategoryFilter) => {
     if (focusedAsset) setCategorySelection({asset: focusedAsset, filter});
   }, [focusedAsset]);
-  const assetIds = useMemo(() => assetId ? [...(relationLabels?.keys() ?? [])] : event.assetIds, [assetId, relationLabels, event.assetIds]);
+  const collectionAssets = collection?.assetIds ?? emptyAssets;
+  const assetIds = useMemo(() => assetId ? [...(relationLabels?.keys() ?? [])] : collectionAssets, [assetId, relationLabels, collectionAssets]);
   const catalogReady = Boolean(snapshot?.loaded && !snapshot.blocked && !snapshot.error);
   const breadcrumbs = useMemo(() => {
-    const path: {label: string; target: TimelineFocusTarget}[] = [];
+    const path: {label: string; onNavigate(): void}[] = [];
     if (focusedAsset) {
       const names = new Map(snapshot?.assets.map(asset => [asset.id, asset.name]));
-      for (let asset: FocusedAsset | null = focusedAsset; asset; asset = asset.previous) {
-        path.push({label: names.get(asset.id) ?? (catalogReady ? t("资产不可用") : t("资产待确认")), target: asset});
+      for (let asset: AssetGraphFocus | null = focusedAsset; asset; asset = asset.previous) {
+        const target = asset;
+        path.push({label: names.get(target.id) ?? (catalogReady ? t("资产不可用") : t("资产待确认")), onNavigate: () => onNavigate(target)});
       }
     }
-    path.push({label: event.title, target: "event"}, {label: t("时间线"), target: "timeline"});
-    return path.reverse();
-  }, [focusedAsset, event.title, snapshot?.assets, catalogReady]);
+    return [...prefix, ...path.reverse()];
+  }, [focusedAsset, prefix, snapshot?.assets, catalogReady, onNavigate, t]);
   const categoryGroups = useMemo(() => groupFocusAssets(assetIds, snapshot, t), [assetIds, snapshot, t]);
   const groups = useMemo(() => categoryFilter.mode === "all" ? categoryGroups : categoryGroups.filter(({id}) =>
     categoryFilter.categoryIds.has(id) === (categoryFilter.mode === "include")), [categoryGroups, categoryFilter]);
@@ -162,19 +149,19 @@ export function TimelineFocusAssets({t, canvas, event, catalog, network, focused
   const centerMotion = useRef<HTMLDivElement>(null);
   const summary = useRef<HTMLHeadingElement>(null);
   const breadcrumbBar = useRef<HTMLElement>(null);
-  const timelineCrumb = useRef<HTMLButtonElement>(null);
-  const previousAsset = useRef(focusedAsset);
+  const firstCrumb = useRef<HTMLButtonElement>(null);
+  const previousAsset = useRef<AssetGraphFocus | null>(null);
   const total = useMemo(() => groups.reduce((count, group) => count + group.items.length, 0), [groups]);
   const viewWidth = size.width - 2 * sceneInset.horizontal;
   const viewHeight = size.height - sceneInset.top - sceneInset.bottom;
   const diameter = Math.min(viewWidth, viewHeight, 600);
   const rem = assetId ? fontSizeInPixels() : 16;
   const compact = diameter < 440 * rem / 16;
-  const orbit = useMemo(() => compact ? null : getTimelineAssetOrbit(groups.map(group => ({count: group.items.length})),
+  const orbit = useMemo(() => compact ? null : getAssetOrbit(groups.map(group => ({count: group.items.length})),
     {width: diameter, height: diameter}, assetId ? {spacing: 12 * rem, offsetRings: true} : undefined),
   [groups, diameter, compact, assetId, rem]);
   const pannable = Boolean(assetId && !compact);
-  const {viewport: relationViewport, view: relationView, moved: relationMoved} = useTimelineRelationViewport(canvas, assetId);
+  const {viewport: relationViewport, view: relationView, moved: relationMoved} = useAssetRelationViewport(canvas, assetId);
   const graphZoom = pannable ? relationView?.zoom ?? 1 : 1;
   const diagramSize = (orbit?.diameter ?? diameter) * graphZoom;
   const overflow = !compact && (diagramSize > viewWidth || diagramSize > viewHeight);
@@ -259,14 +246,15 @@ export function TimelineFocusAssets({t, canvas, event, catalog, network, focused
   } as CSSProperties;
 
   useLayoutEffect(() => {
+    if (!active) return;
     if (selectedPeerId && (previousAsset.current !== focusedAsset || !highlightedPeerId)) setSelectedPeerId(null);
     if (previousAsset.current === focusedAsset || pannable && !relationViewport) return;
     previousAsset.current = focusedAsset;
     setCategorySelection(null);
     setFocusedPeerId(undefined);
     if (!focusedAsset) setScaleTextWithZoom(false);
-    (focusedAsset ? summary.current : timelineCrumb.current)?.focus({preventScroll: true});
-  }, [focusedAsset, highlightedPeerId, selectedPeerId, pannable, relationViewport]);
+    (focusedAsset ? summary.current : firstCrumb.current)?.focus({preventScroll: true});
+  }, [active, focusedAsset, highlightedPeerId, selectedPeerId, pannable, relationViewport]);
 
   useLayoutEffect(() => {
     const bar = breadcrumbBar.current;
@@ -289,7 +277,7 @@ export function TimelineFocusAssets({t, canvas, event, catalog, network, focused
   }, [graphMoved]);
 
   useLayoutEffect(() => {
-    if (!closing || !scene.current) return;
+    if (!closing || !scene.current || !onExited) return;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (motion.matches || document.documentElement.dataset.uiMotion === "reduce" || document.hidden) {
       onExited();
@@ -379,8 +367,10 @@ export function TimelineFocusAssets({t, canvas, event, catalog, network, focused
           </div>
         </div>
         {message && <p className="timeline-focus-message" role="status" title={relationSnapshot?.error ?? undefined}>{message}</p>}
+        {relationSnapshot && !relationSnapshot.loaded && !relationSnapshot.loading && network?.retryLoad &&
+          <Button variant="ghost" disabled={!active} onClick={() => void network.retryLoad?.()}>{t("重试")}</Button>}
       </div> : <div className="timeline-focus-event-summary">
-        {children}
+        {collection?.content}
         {message && <p className="timeline-focus-message" role="status">{message}</p>}
       </div>}
       {total > 0 && <div className="timeline-focus-groups" data-canvas-interactive={compact || undefined}
@@ -458,23 +448,23 @@ export function TimelineFocusAssets({t, canvas, event, catalog, network, focused
   return <div className="timeline-focus-assets" style={style} data-compact={compact || undefined}
     data-relations={Boolean(assetId) || undefined} data-centering={enteringCenter || undefined}
     data-small-nodes={nodeScale < 0.8 && !scaleTextWithZoom || undefined}
-    inert={closing} data-closing={closing || undefined}>
+    inert={!active || closing} data-closing={closing || undefined}>
     <div className="timeline-focus-toolbar">
-      <nav ref={breadcrumbBar} className="timeline-focus-breadcrumbs" aria-label={t("时间线浏览路径")} data-canvas-interactive>
+      <nav ref={breadcrumbBar} className="timeline-focus-breadcrumbs" aria-label={breadcrumbLabel ?? t("关系网浏览路径")} data-canvas-interactive>
         <ol>
-          {breadcrumbs.map(({label, target}, index) => {
+          {breadcrumbs.map(({label, onNavigate}, index) => {
             const text = <span className="timeline-focus-crumb-label">{label}</span>;
             return <li key={index}>
               {index > 0 && <Icon name="chevronRight" size="small" />}
               {index === breadcrumbs.length - 1
                 ? <span className="timeline-focus-crumb-current" aria-current="page" title={label}>{text}</span>
-                : <Button ref={target === "timeline" ? timelineCrumb : undefined} variant="ghost" title={label}
-                  onClick={() => onNavigate(target)}>{text}</Button>}
+                : <Button ref={index === 0 ? firstCrumb : undefined} variant="ghost" title={label}
+                  onClick={onNavigate}>{text}</Button>}
             </li>;
           })}
         </ol>
       </nav>
-      {assetId && !closing && <TimelineRelationCategoryFilter t={t} key={assetId}
+      {assetId && active && !closing && <AssetRelationCategoryFilter t={t} key={assetId}
         categories={categoryGroups} value={categoryFilter} onChange={changeCategoryFilter} />}
     </div>
     <div ref={viewportElement} className="timeline-focus-viewport" data-overflow={scrollableEvent || undefined}
@@ -488,12 +478,12 @@ export function TimelineFocusAssets({t, canvas, event, catalog, network, focused
         const bounds = click.currentTarget.getBoundingClientRect();
         if (click.clientX >= bounds.left + click.currentTarget.clientWidth
           || click.clientY >= bounds.top + click.currentTarget.clientHeight) return;
-        if (!click.target.closest(".timeline-focus-event, .timeline-focus-relation-center, .timeline-focus-asset, .timeline-focus-relation-label")) onBack();
+        if (!click.target.closest(".timeline-focus-event, .timeline-focus-relation-center, .timeline-focus-asset, .timeline-focus-relation-label")) onBack?.();
       } : undefined}>
-      {pannable ? relationViewport && <Surface viewport={relationViewport} active={!closing} grid="none"
+      {pannable ? relationViewport && <Surface viewport={relationViewport} active={active && !closing} grid="none"
         label={t("资产关系图")} panOnPrimaryDrag wheelOnWorldControls showControls={Boolean(controlsTarget)}
         controls={{label: t("关系图视图"), target: controlsTarget ?? undefined}}
-        zoomControls={<TimelineTextZoomSwitch t={t} checked={scaleTextWithZoom} disabled={closing || Boolean(relationView?.disposed)}
+        zoomControls={<CanvasTextZoomSwitch label={t("文字随缩放")} checked={scaleTextWithZoom} disabled={!active || closing || Boolean(relationView?.disposed)}
           onChange={setScaleTextWithZoom} />}>
         {sceneContent}
       </Surface> : <div className="timeline-focus-stage" style={sceneStyle}>{sceneContent}</div>}

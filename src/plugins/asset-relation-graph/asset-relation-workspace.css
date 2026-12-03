@@ -1,0 +1,29 @@
+.asset-relation-graph-frame {
+  position: relative;
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.asset-relation-graph-picker {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: var(--ui-space-4);
+  width: min(100%, 22rem);
+  justify-self: center;
+  padding: var(--ui-panel-padding);
+}
+
+.asset-relation-graph-picker h2,
+.asset-relation-graph-picker p { margin: 0; }
+
+.asset-relation-graph-picker h2 {
+  font-size: var(--ui-font-size-strong);
+  line-height: var(--ui-line-height-strong);
+}
+
+.asset-relation-graph-picker p { color: var(--ui-text-secondary); }
+.asset-relation-graph-picker > .ui-select { width: 100%; }

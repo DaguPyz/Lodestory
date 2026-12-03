@@ -1,37 +1,48 @@
 import {displayTimelineUnit} from "./displayTimelineUnit";
 import type {Translate} from "@lodestory/sdk/i18n";
 import {sourceText} from "../../utils/sourceText";
-import {useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent} from "react";
-import type {CanvasService, CanvasViewport} from "@lodestory/sdk/canvas";
+import {useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent} from "react";
+import type {CanvasPoint, CanvasService, CanvasViewport} from "@lodestory/sdk/canvas";
 import type {ContextMenuService} from "@lodestory/sdk/context-menu";
 import type {AssetCatalog} from "@lodestory/sdk/asset-catalog";
-import type {AssetRelationNetwork} from "@lodestory/sdk/asset-relations";
-import {Button, Dialog, DialogActions, TextField} from "@lodestory/ui";
+import type {AssetRelationGraphView, AssetRelationNetwork} from "@lodestory/sdk/asset-relations";
+import {Button, CanvasTextZoomSwitch, Dialog, DialogActions, TextField} from "@lodestory/ui";
 import type {TimelineAxisStore, TimelineAxisSettings} from "./timelineAxisStore";
 import type {TimelineEventStore} from "./timelineEventStore";
 import {TimelineEvents} from "./TimelineEvents";
-import {TimelineTextZoomSwitch} from "./TimelineTextZoomSwitch";
 import {getTimelineEventsGeometry, timelineEventWorldX, type TimelineEventsGeometry} from "./timelineEventsGeometry";
 import {getStemSegmentTiming, type TimelineStemSegment} from "./timelineStemSegments";
 import {formatTimelineAxisValue, getTimelineAxisGeometry, TIMELINE_AXIS_LABEL_LAYOUT, type TimelineAxisTick} from "./timelineAxisGeometry";
 
 type Draft = {origin: string; step: string; unit: string};
 type Size = {width: number; height: number};
+const startInset = 48;
 
 export function createTimelineCanvasView(viewport: CanvasViewport) {
   let scaleTextWithZoom = false;
+  let initialViewReady = false;
+  const originalView = viewport.getSnapshot();
   const listeners = new Set<() => void>();
+  const notify = () => { for (const listener of [...listeners]) listener(); };
   return {
     viewport,
+    getInitialViewReady: () => initialViewReady,
     getScaleTextWithZoom: () => scaleTextWithZoom,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
+    initializeView(center?: CanvasPoint) {
+      const current = viewport.getSnapshot();
+      if (initialViewReady || current.disposed) return;
+      initialViewReady = true;
+      if (center && current === originalView) viewport.resetView(center);
+      notify();
+    },
     setScaleTextWithZoom(enabled: boolean) {
       if (enabled === scaleTextWithZoom || viewport.getSnapshot().disposed) return;
       scaleTextWithZoom = enabled;
-      for (const listener of [...listeners]) listener();
+      notify();
     },
     dispose() {
       listeners.clear();
@@ -76,13 +87,14 @@ function AxisTicks({t, ticks, axisY, worldHalfWidth, zoom}: {t: Translate; ticks
   </g></>;
 }
 
-export function TimelineCanvas({t = sourceText, canvas, contextMenus, assetCatalog, assetRelations = null, canvasView, active, title, axis, events,
+export function TimelineCanvas({t = sourceText, canvas, contextMenus, assetCatalog, assetRelations = null, RelationGraph, canvasView, active, title, axis, events,
   openToken = null, searchEventId, highlightedEventId, onSearchEventHandled, onEditingChange}: {
   t?: Translate;
   canvas: CanvasService;
   contextMenus: ContextMenuService;
   assetCatalog: AssetCatalog | null;
   assetRelations?: AssetRelationNetwork | null;
+  RelationGraph?: AssetRelationGraphView | null;
   canvasView: ReturnType<typeof createTimelineCanvasView>;
   active: boolean;
   title: string;
@@ -94,10 +106,11 @@ export function TimelineCanvas({t = sourceText, canvas, contextMenus, assetCatal
   onSearchEventHandled?: (located: boolean) => void;
   onEditingChange?: (editing: boolean) => void;
 }) {
-  const {viewport, getScaleTextWithZoom} = canvasView;
+  const {viewport, getInitialViewReady, getScaleTextWithZoom} = canvasView;
   const snapshot = useSyncExternalStore(axis.subscribe, axis.getSnapshot, axis.getSnapshot);
   const eventSnapshot = useSyncExternalStore(events.subscribe, events.getSnapshot, events.getSnapshot);
   const view = useSyncExternalStore(viewport.subscribe, viewport.getSnapshot, viewport.getSnapshot);
+  const initialViewReady = useSyncExternalStore(canvasView.subscribe, getInitialViewReady, getInitialViewReady);
   const scaleTextWithZoom = useSyncExternalStore(canvasView.subscribe, getScaleTextWithZoom, getScaleTextWithZoom);
   const frame = useRef<HTMLDivElement>(null);
   const growthGeometry = useRef<TimelineEventsGeometry | null>(null);
@@ -285,6 +298,17 @@ export function TimelineCanvas({t = sourceText, canvas, contextMenus, assetCatal
   const axisVisible = axisScreenY >= 0 && axisScreenY <= size.height;
   const axisReady = snapshot.loaded && geometry.width > 0 && geometry.height > 0;
   const eventsReady = eventSnapshot.loaded || (!eventSnapshot.loading && Boolean(eventSnapshot.error));
+  const firstOffset = useMemo(() => eventSnapshot.events.reduce((first, event) =>
+    Math.min(first, event.offset), eventSnapshot.events[0]?.offset ?? 0), [eventSnapshot.events]);
+  const resetCenter = useMemo(() => ({
+    x: timelineEventWorldX(firstOffset, snapshot.settings.step) + size.width / 2 - Math.min(startInset, size.width / 2),
+    y: 0,
+  }), [firstOffset, snapshot.settings.step, size.width]);
+
+  useLayoutEffect(() => {
+    if (initialViewReady || !active || !axisReady || !eventsReady) return;
+    canvasView.initializeView(searchEventId ? undefined : resetCenter);
+  }, [initialViewReady, active, axisReady, eventsReady, canvasView, searchEventId, resetCenter]);
 
   useLayoutEffect(() => {
     if (!searchEventId) return;
@@ -317,7 +341,7 @@ export function TimelineCanvas({t = sourceText, canvas, contextMenus, assetCatal
   }, [searchEventId, onSearchEventHandled, openToken, active, snapshot, eventSnapshot, size, viewport, scaleTextWithZoom]);
 
   useLayoutEffect(() => {
-    if (!openToken || !active || !axisReady || !eventsReady || handledOpen.current === openToken) return;
+    if (!openToken || !active || !initialViewReady || !axisReady || !eventsReady || handledOpen.current === openToken) return;
     handledOpen.current = openToken;
     const line = axisLine.current;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -508,7 +532,7 @@ export function TimelineCanvas({t = sourceText, canvas, contextMenus, assetCatal
     });
     last.onfinish = stop;
     return stop;
-  }, [openToken, active, axisReady, axisVisible, eventsReady, geometry.width, geometry.height, axisScreenY, eventSnapshot.events, growthClipId]);
+  }, [openToken, active, initialViewReady, axisReady, axisVisible, eventsReady, geometry.width, geometry.height, axisScreenY, eventSnapshot.events, growthClipId]);
 
   function finishGrowth() {
     handledOpen.current = openToken;
@@ -535,10 +559,11 @@ export function TimelineCanvas({t = sourceText, canvas, contextMenus, assetCatal
 
   return <div className="timeline-canvas-frame" ref={frame} onPointerDownCapture={finishGrowth} onWheelCapture={finishGrowth}
     onKeyDownCapture={finishGrowth} onFocusCapture={finishGrowth}>
-    <Surface viewport={viewport} active={surfaceActive} label={t("{title}时间轴", {values: {title}})} grid="none" showControls={!relationFocused}
-      zoomControls={<TimelineTextZoomSwitch t={t} checked={scaleTextWithZoom} disabled={!surfaceActive || view.disposed}
+    <Surface viewport={viewport} active={surfaceActive} resetCenter={resetCenter}
+      label={t("{title}时间轴", {values: {title}})} grid="none" showControls={!relationFocused}
+      zoomControls={<CanvasTextZoomSwitch label={t("文字随缩放")} checked={scaleTextWithZoom} disabled={!surfaceActive || view.disposed}
         onChange={canvasView.setScaleTextWithZoom} />}>
-      {snapshot.loaded && geometry.width > 0 && geometry.height > 0 && <div className="timeline-axis-overlay" style={axisOverlayStyle}>
+      {initialViewReady && axisReady && <div className="timeline-axis-overlay" style={axisOverlayStyle}>
         <svg className="timeline-axis-svg" role="img"
           aria-label={t("{title}，单位{unit}，故事起点为{value}", {values: {title, unit: displayTimelineUnit(t, snapshot.settings.unit), value: formatTimelineAxisValue(snapshot.settings.origin)}})}
           width={geometry.width} height={geometry.height}
@@ -552,7 +577,8 @@ export function TimelineCanvas({t = sourceText, canvas, contextMenus, assetCatal
           </g>}
         </svg>
       </div>}
-      {snapshot.loaded && <TimelineEvents t={t} canvas={canvas} contextMenus={contextMenus} assetCatalog={assetCatalog} assetRelations={assetRelations}
+      {initialViewReady && snapshot.loaded && <TimelineEvents t={t} contextMenus={contextMenus} assetCatalog={assetCatalog}
+        assetRelations={assetRelations} RelationGraph={RelationGraph}
         store={events} settings={snapshot.settings} view={view} size={size}
         openToken={openToken} highlightedEventId={highlightedEventId}
         growthGeometryRef={growthGeometry}

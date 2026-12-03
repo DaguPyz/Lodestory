@@ -470,6 +470,8 @@ function TimelineMain({i18n, workbench, canvas, contextMenus, assetCatalog, sess
   const workbenchSnapshot = useSyncExternalStore(workbench.subscribe, workbench.getSnapshot, workbench.getSnapshot);
   const relationSource = useSyncExternalStore(assetCatalog.relationSource?.subscribe ?? emptySubscribe,
     assetCatalog.relationSource?.getSnapshot ?? noRelations, noRelations);
+  const getRelationGraph = relationSource?.graphView?.getSnapshot ?? noRelations;
+  const RelationGraph = useSyncExternalStore(relationSource?.graphView?.subscribe ?? emptySubscribe, getRelationGraph, getRelationGraph);
   const session = workbenchSnapshot.session;
   const resource = session ? sessions.get(session.id) : undefined;
   const subscribe = resource?.publicModel.subscribe ?? emptySubscribe;
@@ -491,7 +493,8 @@ function TimelineMain({i18n, workbench, canvas, contextMenus, assetCatalog, sess
   }
   const eventTarget = openState.eventTarget?.timelineId === entry.id ? openState.eventTarget : null;
   return <TimelineCanvas t={t} canvas={canvas} contextMenus={contextMenus} assetCatalog={assetCatalog.getCatalog(session.id)}
-    assetRelations={relationSource?.getNetwork(session.id) ?? null} canvasView={canvasView} active={current} title={entry.title} axis={axis} events={events}
+    assetRelations={relationSource?.getNetwork(session.id) ?? null} RelationGraph={RelationGraph}
+    canvasView={canvasView} active={current} title={entry.title} axis={axis} events={events}
     openToken={openState.generation ? `${session.id}:${openState.generation}` : null}
     searchEventId={eventTarget?.located === false ? eventTarget.eventId : undefined}
     highlightedEventId={eventTarget?.located ? eventTarget.eventId : undefined}

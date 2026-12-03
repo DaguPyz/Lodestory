@@ -90,6 +90,7 @@ test("the project keeps a damaged relation file, and the optional panel can be w
   const editor = f.getService(f.requireSdk("@lodestory/sdk/asset-editor").assetEditorKey);
   const relations = f.getService(f.requireSdk("@lodestory/sdk/asset-relations").assetRelationsKey);
   const catalog = f.getService(f.requireSdk("@lodestory/sdk/asset-catalog").assetCatalogKey);
+  const layout = f.getService(f.requireSdk("@lodestory/sdk/layout").layoutKey);
   const core = f.createdCores.at(-1);
 
   assert.deepEqual(Array.from(editor.getPanels(), panel => panel.id), ["asset-relations.panel"]);
@@ -105,6 +106,19 @@ test("the project keeps a damaged relation file, and the optional panel can be w
   const network = relations.getNetwork(session.id);
   assert.equal(network.getSnapshot().loaded, false);
   assert.match(network.getSnapshot().error, /原文件已保留/);
+  await core.unmount("outline-design");
+  await core.unmount("timeline");
+  assert.equal(core.isMounted("asset-relation-graph"), true, "the graph does not require timeline");
+  assert.equal(typeof relations.graphView.getSnapshot(), "function");
+  assert.ok(editor.getObjectActions().some(action => action.id === "asset-relation-graph"));
+  assert.ok(layout.getSnapshot().contents.some(entry => entry.id === "asset-relation-graph.main"));
+  await assert.rejects(core.unmount("asset-relations"), /'asset-relation-graph'/);
+  await core.unmount("asset-relation-graph");
+  assert.equal(relations.graphView.getSnapshot(), null);
+  assert.equal(editor.getObjectActions().length, 0);
+  assert.ok(!layout.getSnapshot().contents.some(entry => entry.id === "asset-relation-graph.main"));
+  assert.equal(editor.getPanels().length, 1, "withdrawing the graph preserves the relation editor");
+  assert.equal(relations.getNetwork(session.id), network);
   await core.unmount("asset-relations");
   assert.deepEqual(withdrawn, [null], "withdrawing relationships removes the optional source for subscribers");
   unsubscribe();

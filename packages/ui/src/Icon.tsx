@@ -104,6 +104,15 @@ const shapes = {
       <circle cx="18" cy="8" r="2" />
     </>
   ),
+  network: (
+    <>
+      <path d="m10 11-4-5m4 7-4 5m8-6h4" />
+      <circle cx="12" cy="12" r="2.5" />
+      <circle cx="5" cy="5" r="1.5" />
+      <circle cx="5" cy="19" r="1.5" />
+      <circle cx="20" cy="12" r="1.5" />
+    </>
+  ),
   tabs: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="1.5" />

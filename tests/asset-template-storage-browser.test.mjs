@@ -191,7 +191,7 @@ test("template rows and cards open the clicked object for editing", async t => {
       const edit = await openObjectContextMenu(send, evaluate, selector);
       assert.deepEqual(await evaluate(`[...(${edit}).closest('[role="menu"]').querySelectorAll('[role="menuitem"]')]
         .filter(item => item.querySelector('.context-menu-icon svg[aria-hidden="true"]'))
-        .map(item => item.textContent.trim())`), ["新建对象", "模板设置", "编辑对象", "删除对象"]);
+        .map(item => item.textContent.trim())`), ["新建对象", "模板设置", "编辑对象", "查看关系网", "删除对象"]);
       await evaluate(`${edit}.click()`);
       await waitFor(() => evaluate(`document.querySelector('.asset-record-form input[aria-label="对象名称"]')?.value === ${JSON.stringify(name)}`),
         "The form did not load the right-clicked object.");
@@ -409,6 +409,47 @@ test("asset relation panel searches both dropdowns, preserves drafts, and edits 
     await clickText('[role=dialog] button', "删除关系");
     await waitFor(() => evaluate(`Boolean(document.querySelector('${panel} .asset-relations-empty'))`), "The relation was not removed.");
     assert.deepEqual(await evaluate(savedRelations), []);
+    assert.deepEqual(pageErrors, []);
+  });
+});
+
+test("object menus open and reuse a standalone relationship graph tab", async t => {
+  await withProjectPage(t, "asset-template-workspace-timeline-relations", async ({send, evaluate, pageErrors}) => {
+    const relationPath = ".lodestory/asset-relations/relations.json";
+    const savedRelations = `window.__projectFixture.readJson(${JSON.stringify(relationPath)})`;
+    await clickButton(evaluate, "打开项目 测试故事");
+    await clickButton(evaluate, "资产管理");
+    const people = `document.querySelector('.asset-type-list button:enabled[aria-label^="人物"]')`;
+    await waitFor(() => evaluate(`Boolean(${people})`), "The people template did not load.");
+    await evaluate(`${people}.click()`);
+    await send("Emulation.setEmulatedMedia", {features: [{name: "prefers-reduced-motion", value: "reduce"}]});
+    const before = await evaluate(savedRelations);
+    const graphTab = `document.querySelectorAll('.workbench-tab-select[title="资产关系网"]')`;
+    const center = "document.querySelector('.asset-relation-graph-frame .timeline-focus-relation-name')?.textContent";
+    async function openGraph(name) {
+      const record = `.asset-object-table button[aria-label="查看对象“${name}”"]`;
+      await openObjectContextMenu(send, evaluate, record);
+      const action = `[...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent.trim() === "查看关系网")`;
+      assert.equal(await evaluate(`Boolean(${action})`), true);
+      await evaluate(`${action}.click()`);
+      await waitFor(() => evaluate(`${center} === ${JSON.stringify(name)}`), "The graph did not center on the selected object.");
+    }
+    await openGraph("林舟");
+    assert.equal(await evaluate(`${graphTab}[0]?.getAttribute('aria-current')`), "page");
+    if (process.env.LODESTORY_UI_SCREENSHOTS) {
+      await mkdir(process.env.LODESTORY_UI_SCREENSHOTS, {recursive: true});
+      const screenshot = await send("Page.captureScreenshot", {format: "png"});
+      await writeFile(path.join(process.env.LODESTORY_UI_SCREENSHOTS, "asset-relation-graph.png"), Buffer.from(screenshot.data, "base64"));
+    }
+    const peer = '.asset-relation-graph-frame button[aria-label="查看「顾长风」的资产关系"]';
+    await evaluate(`document.querySelector(${JSON.stringify(peer)}).click()`);
+    await waitFor(() => evaluate(`${center} === "顾长风"`), "The graph did not navigate to the connected object.");
+    await evaluate(`document.querySelector('.workbench-tab-select[title="人物列表"]').click()`);
+    await openGraph("林舟");
+    assert.equal(await evaluate(`${graphTab}.length`), 1);
+    await clickButton(evaluate, "关闭 资产关系网");
+    await waitFor(() => evaluate(`${graphTab}.length === 0`), "Closing the graph did not remove its tab.");
+    assert.deepEqual(await evaluate(savedRelations), before);
     assert.deepEqual(pageErrors, []);
   });
 });

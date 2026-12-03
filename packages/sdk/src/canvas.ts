@@ -24,8 +24,8 @@ export type CanvasViewport = {
   zoomTo(zoom: number, anchor?: CanvasZoomAnchor): boolean;
   /** Restore 100% while keeping the current world center. */
   resetZoom(): boolean;
-  /** Restore world center (0, 0) and 100%. */
-  resetView(): boolean;
+  /** Restore 100% and place the given world point at the center. Defaults to (0, 0). */
+  resetView(center?: CanvasPoint): boolean;
   /** Stop notifications and reject further edits; the last snapshot remains readable. */
   dispose(): void;
 };
@@ -39,6 +39,8 @@ export type CanvasSurfaceProps = Readonly<{
   grid?: "dots" | "none";
   /** Omit the zoom and reset toolbar when another view owns navigation. Defaults to true. */
   showControls?: boolean;
+  /** World center for the toolbar reset and Home key. Defaults to (0, 0). */
+  resetCenter?: CanvasPoint;
   /** Optional accessible toolbar label and a mount point in the same visual surface. */
   controls?: Readonly<{label?: string; target?: HTMLElement}>;
   /** Optional controls supplied by the consumer, placed beside the standard zoom controls. */

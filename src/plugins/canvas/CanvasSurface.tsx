@@ -76,7 +76,7 @@ function createPanAccumulator(viewport: CanvasViewport, host: Window): PanAccumu
 }
 
 /** All DOM listeners and pointer capture belong to this mounted surface, not the viewport model. */
-export function CanvasSurface({viewport, active, label, children, grid = "dots", showControls = true, controls, zoomControls,
+export function CanvasSurface({viewport, active, label, children, grid = "dots", showControls = true, resetCenter, controls, zoomControls,
   panOnPrimaryDrag = false, wheelOnWorldControls = false, t}: CanvasSurfaceProps & {t?: Translate}) {
   const snapshot = useSyncExternalStore(viewport.subscribe, viewport.getSnapshot, viewport.getSnapshot);
   const surface = useRef<HTMLDivElement>(null);
@@ -93,6 +93,10 @@ export function CanvasSurface({viewport, active, label, children, grid = "dots",
   function flushPan(targetViewport?: CanvasViewport) {
     const accumulator = panAccumulator.current;
     if (accumulator && (!targetViewport || accumulator.viewport === targetViewport)) accumulator.flush();
+  }
+  function resetView() {
+    flushPan(viewport);
+    viewport.resetView(resetCenter);
   }
   function finishDrag(updateUi = true, flush = true) {
     if (flush) flushPan();
@@ -232,7 +236,7 @@ export function CanvasSurface({viewport, active, label, children, grid = "dots",
     }}
     onZoomChange={zoom => { flushPan(viewport); viewport.zoomTo(zoom); }}
     onResetZoom={() => { flushPan(viewport); viewport.resetZoom(); }}
-    onResetView={() => { flushPan(viewport); viewport.resetView(); }}>
+    onResetView={resetView}>
     {zoomControls}
   </CanvasZoomControls> : null;
   const dragDescription = panOnPrimaryDrag ? "拖动空白处或用方向键平移" : "方向键平移，空格加左键或中键拖动";
@@ -257,7 +261,7 @@ export function CanvasSurface({viewport, active, label, children, grid = "dots",
       const moves: Record<string, [number, number]> = {ArrowLeft: [distance, 0], ArrowRight: [-distance, 0], ArrowUp: [0, distance], ArrowDown: [0, -distance]};
       const movement = moves[event.key];
       if (movement) { event.preventDefault(); flushPan(viewport); viewport.panBy(...movement); }
-      if (event.key === "Home") { event.preventDefault(); flushPan(viewport); viewport.resetView(); }
+      if (event.key === "Home") { event.preventDefault(); resetView(); }
     }}>
     {grid === "dots" && <svg className="canvas-grid" aria-hidden="true" width="100%" height="100%">
       <defs><pattern id={patternId} width={pitch} height={pitch} x={gridOffset.x} y={gridOffset.y} patternUnits="userSpaceOnUse">

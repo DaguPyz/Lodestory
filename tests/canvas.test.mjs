@@ -51,6 +51,11 @@ test("drag distances stay in screen pixels and zoom reset preserves the current 
   assert.equal(viewport.getSnapshot().zoom, 1);
   assert.equal(viewport.getSnapshot().center.x, -60);
   assert.equal(viewport.getSnapshot().center.y, 40);
+  viewport.zoomTo(2);
+  viewport.resetView({x: 120, y: -10});
+  assert.equal(viewport.getSnapshot().zoom, 1);
+  assert.equal(viewport.getSnapshot().center.x, 120);
+  assert.equal(viewport.getSnapshot().center.y, -10);
   viewport.resetView();
   assert.equal(viewport.getSnapshot().zoom, 1);
   assert.equal(viewport.getSnapshot().center.x, 0);

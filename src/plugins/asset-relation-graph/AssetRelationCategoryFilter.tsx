@@ -2,7 +2,7 @@ import type {Translate} from "@lodestory/sdk/i18n";
 import {memo, useId, useLayoutEffect, useRef, useState} from "react";
 import {Popover} from "@base-ui/react/popover";
 import {Icon, IconButton, useInteractionRef} from "@lodestory/ui";
-import "./timeline-events.css";
+import "./asset-relation-filter.css";
 
 const modes = {
   all: {label: "全部", icon: "layers", tooltip: "显示全部分类"},
@@ -18,7 +18,7 @@ export type RelationCategoryFilter = Readonly<{
 
 export const allRelationCategories: RelationCategoryFilter = {mode: "all", categoryIds: new Set()};
 
-export const TimelineRelationCategoryFilter = memo(function TimelineRelationCategoryFilter({t, categories, value, onChange}: {
+export const AssetRelationCategoryFilter = memo(function AssetRelationCategoryFilter({t, categories, value, onChange}: {
   t: Translate;
   categories: readonly {id: string; label: string}[];
   value: RelationCategoryFilter;
@@ -68,9 +68,9 @@ export const TimelineRelationCategoryFilter = memo(function TimelineRelationCate
         <Icon name="slidersHorizontal" size="small" />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner ref={modeStrip} className="timeline-event-popup-positioner" data-ui-density={density}
+        <Popover.Positioner ref={modeStrip} className="asset-relation-popup-positioner" data-ui-density={density}
           side="left" sideOffset={4} collisionPadding={8}>
-          <Popover.Popup className="timeline-event-popup timeline-focus-filter-modes" ref={modeInteractionRef} aria-label={t("筛选方式")}>
+          <Popover.Popup className="asset-relation-popup timeline-focus-filter-modes" ref={modeInteractionRef} aria-label={t("筛选方式")}>
             <Popover.Root open={showOptions} onOpenChange={setOptionsOpen}>
               <IconButton label={t(modes.all.label)} tooltip={t(modes.all.tooltip)} aria-pressed={value.mode === "all"} onClick={() => {
                 if (active) onChange(allRelationCategories);
@@ -86,14 +86,14 @@ export const TimelineRelationCategoryFilter = memo(function TimelineRelationCate
                 <Icon name={modes[mode].icon} size="small" />
               </Popover.Trigger>)}
               {active && <Popover.Portal>
-                <Popover.Positioner anchor={modeStrip} className="timeline-event-popup-positioner" data-ui-density={density}
+                <Popover.Positioner anchor={modeStrip} className="asset-relation-popup-positioner" data-ui-density={density}
                   align="end" sideOffset={4} collisionPadding={8}>
-                  <Popover.Popup className="timeline-event-popup timeline-focus-filter-popup" ref={optionInteractionRef}
+                  <Popover.Popup className="asset-relation-popup timeline-focus-filter-popup" ref={optionInteractionRef}
                     aria-label={t(modes[value.mode].tooltip)}>
                     <div role="group" aria-labelledby={categoryLabelId}>
                       <p className="timeline-focus-filter-caption" id={categoryLabelId}>{categoryHint}</p>
                       {categories.map(category => <label key={category.id} className="timeline-focus-filter-option">
-                        <span className="timeline-event-checkbox">
+                        <span className="asset-relation-filter-checkbox">
                           <input type="checkbox" value={category.id} checked={value.categoryIds.has(category.id)}
                             onChange={event => toggle(category.id, event.currentTarget.checked)} />
                           <Icon name="check" size="small" />

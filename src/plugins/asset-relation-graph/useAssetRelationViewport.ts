@@ -12,7 +12,7 @@ const emptySubscribe = () => () => {};
 const emptySnapshot = () => null;
 
 /** Each centered asset has its own view. Zoom follows navigation within a relation view. */
-export function useTimelineRelationViewport(canvas: CanvasService, assetId?: string) {
+export function useAssetRelationViewport(canvas: CanvasService, assetId?: string) {
   const [relation, setRelation] = useState<RelationViewport | null>(null);
   const zoom = useRef(1);
   useLayoutEffect(() => {

@@ -4,6 +4,8 @@
 
 关系插件拥有记录、校验、按资产查询的索引和对象编辑面板。通过 `assetEditorKey` 登记面板，通过 `assetCatalogKey` 取得项目内资产 ID、名称和分类。`assetRelationsKey` 提供按会话和资产 ID 查询的只读网络。应用静态装配此插件，激活需要上述资产管理能力、工作台及项目存储。撤回面板后释放会话资源，关系文件留在项目中。
 
+`graphView` 接收[资产关系网插件](../asset-relation-graph/README.md)提供的可选图谱视图。时间线通过目录登记的关系来源发现该视图。图谱的页签、浏览历史和视口由图谱插件管理。
+
 每个项目在 `.lodestory/asset-relations/relations.json` 保存 UTF-8 JSON。第一次保存关系时创建。`schemaVersion` 用于识别文件结构，`relations` 内的每项按以下形状保存。
 
 ```json

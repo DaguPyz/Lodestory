@@ -1,13 +1,13 @@
 import {displayTimelineUnit} from "./displayTimelineUnit";
 import type {Translate} from "@lodestory/sdk/i18n";
 import {sourceText} from "../../utils/sourceText";
-import {memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type MouseEvent, type RefObject} from "react";
+import {memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode, type RefObject} from "react";
 import {Menu} from "@base-ui/react/menu";
 import {Popover} from "@base-ui/react/popover";
-import type {CanvasService, CanvasViewportSnapshot} from "@lodestory/sdk/canvas";
+import type {CanvasViewportSnapshot} from "@lodestory/sdk/canvas";
 import type {ContextMenuService, MenuEntry} from "@lodestory/sdk/context-menu";
 import type {AssetCatalog} from "@lodestory/sdk/asset-catalog";
-import type {AssetRelationNetwork} from "@lodestory/sdk/asset-relations";
+import type {AssetGraphFocus, AssetGraphOrigin, AssetRelationGraphView, AssetRelationNetwork} from "@lodestory/sdk/asset-relations";
 import {Button, Dialog, DialogActions, DialogClose, Icon, IconButton, TextField, Textarea, useInteractionRef} from "@lodestory/ui";
 import type {TimelineAxisSettings} from "./timelineAxisStore";
 import {isTimelineEventColor, type TimelineEvent, type TimelineEventStore} from "./timelineEventStore";
@@ -15,7 +15,6 @@ import {getTimelineEventsGeometry, timelineEventWorldX, TIMELINE_TURNING_CAPTION
 import {getTimelineStemSegments, type TimelineStemSegment} from "./timelineStemSegments";
 import {formatTimelineAxisValue, timelineValueAtOffset, type TimelineLabelBounds} from "./timelineAxisGeometry";
 import {EventAssetPicker} from "./EventAssetPicker";
-import {TimelineFocusAssets, type AssetClickPosition, type FocusedAsset, type TimelineFocusTarget} from "./TimelineFocusAssets";
 import "./timeline-events.css";
 
 type Size = Readonly<{width: number; height: number}>;
@@ -24,14 +23,15 @@ type Draft = {id: string | null; title: string; summary: string; offset: string;
 type Operation = {kind: "upsert"; draft: Draft} | {kind: "remove"; id: string};
 type EventMenuTarget = Readonly<{store: TimelineEventStore; eventId?: string}>;
 type DeleteTarget = Readonly<{id: string; title: string; source: "canvas" | "editor"}>;
+type TimelineFocusTarget = "timeline" | "event" | AssetGraphFocus;
 type EventFocus = Readonly<{
   id: string;
   store: TimelineEventStore;
   view: View;
   openToken?: string | null;
   closing?: boolean;
-  asset?: FocusedAsset | null;
-  assetClickPosition?: AssetClickPosition | null;
+  asset?: AssetGraphFocus | null;
+  assetClickPosition?: AssetGraphOrigin | null;
 }>;
 
 const EVENT_COLORS = [
@@ -348,13 +348,37 @@ function FocusedEvent({t, event, settings, onEdit}: {
   </div>;
 }
 
-export function TimelineEvents({t = sourceText, canvas, contextMenus, assetCatalog, assetRelations = null, store, settings, view, size, axisLabelBounds,
+const emptyAssetCatalog = () => null;
+const subscribeEmptyCatalog = () => () => {};
+
+function EventAssetList({t, catalog, assetIds, closing, onBack, onExited, children}: {
+  t: Translate;
+  catalog: AssetCatalog | null;
+  assetIds: readonly string[];
+  closing: boolean;
+  onBack(): void;
+  onExited(): void;
+  children: ReactNode;
+}) {
+  const assets = useSyncExternalStore(catalog?.subscribe ?? subscribeEmptyCatalog, catalog?.getSnapshot ?? emptyAssetCatalog, emptyAssetCatalog);
+  const names = useMemo(() => new Map(assets?.assets.map(asset => [asset.id, asset.name])), [assets]);
+  useLayoutEffect(() => { if (closing) onExited(); }, [closing, onExited]);
+  return <section className="timeline-event-asset-list" aria-label={t("事件与全部关联资产")} data-canvas-interactive>
+    <Button variant="ghost" onClick={onBack}><Icon name="arrowLeft" size="small"/>{t("返回时间线")}</Button>
+    {children}
+    {assetIds.length ? <ul aria-label={t("关联资产")}>
+      {assetIds.map(id => <li key={id}>{names.get(id) ?? t(assets?.loaded ? "资产不可用" : "资产待确认")}</li>)}
+    </ul> : <p role="status">{t("暂无关联资产")}</p>}
+  </section>;
+}
+
+export function TimelineEvents({t = sourceText, contextMenus, assetCatalog, assetRelations = null, RelationGraph, store, settings, view, size, axisLabelBounds,
   scaleTextWithZoom = false, active, openToken, highlightedEventId, growthGeometryRef, growthStemsRef, onEditingChange, onRelationFocusChange}: {
   t?: Translate;
-  canvas: CanvasService;
   contextMenus: ContextMenuService;
   assetCatalog: AssetCatalog | null;
   assetRelations?: AssetRelationNetwork | null;
+  RelationGraph?: AssetRelationGraphView | null;
   store: TimelineEventStore;
   settings: TimelineAxisSettings;
   view: View;
@@ -653,12 +677,13 @@ export function TimelineEvents({t = sourceText, canvas, contextMenus, assetCatal
     ? eventFocus : null;
   const focusedEvent = focusInView && eventById.get(focusInView.id);
   const focusedPoint = focusedEvent ? geometry.events.find(point => point.id === focusedEvent.id) : undefined;
-  const focusedAsset = assetRelations ? focusInView?.asset ?? null : null;
+  const canBrowseRelations = Boolean(assetRelations && RelationGraph);
+  const focusedAsset = canBrowseRelations ? focusInView?.asset ?? null : null;
   const relationFocused = Boolean(focusedPoint && focusedAsset);
   useLayoutEffect(() => {
     if (eventFocus && !focusedPoint) setEventFocus(null);
-    else if (eventFocus?.asset && !assetRelations) setEventFocus({...eventFocus, asset: null, assetClickPosition: null});
-  }, [eventFocus, focusedPoint, assetRelations]);
+    else if (eventFocus?.asset && !canBrowseRelations) setEventFocus({...eventFocus, asset: null, assetClickPosition: null});
+  }, [eventFocus, focusedPoint, canBrowseRelations]);
 
   useLayoutEffect(() => {
     if (!relationFocused || !onRelationFocusChange) return;
@@ -672,8 +697,8 @@ export function TimelineEvents({t = sourceText, canvas, contextMenus, assetCatal
     menuSurface.current?.focus({preventScroll: true});
   }
 
-  function focusAsset(id: string, origin: AssetClickPosition | null) {
-    if (!assetRelations || !focusedPoint) return;
+  function focusAsset(id: string, origin: AssetGraphOrigin | null) {
+    if (!canBrowseRelations || !focusedPoint) return;
     setEventFocus(current => current && !current.closing && current.asset?.id !== id
       ? {...current, asset: {id, previous: current.asset ?? null}, assetClickPosition: origin} : current);
   }
@@ -698,7 +723,7 @@ export function TimelineEvents({t = sourceText, canvas, contextMenus, assetCatal
   function handleCanvasClick(event: MouseEvent<HTMLDivElement>) {
     if (!active || !focusedPoint || relationFocused || editingRef.current || event.button !== 0 || event.ctrlKey || event.detail > 1) return;
     if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
-    if (!event.target.closest(".timeline-focus-assets [data-canvas-interactive], .timeline-focus-asset")) backFromFocus();
+    if (!event.target.closest(".timeline-focus-assets [data-canvas-interactive], .timeline-focus-asset, .timeline-event-asset-list")) backFromFocus();
   }
 
   useLayoutEffect(() => {
@@ -762,12 +787,19 @@ export function TimelineEvents({t = sourceText, canvas, contextMenus, assetCatal
           focusedId={focusedPoint?.id ?? null} highlightedEventId={highlightedEventId} onFocusEvent={focusEvent} onEdit={openEvent} />
         <EventLabels t={t} eventById={eventById} settings={settings} points={focusedPoint ? [focusedPoint] : geometry.events}
           highlightedEventId={highlightedEventId} onEdit={openEvent} />
-        {focusedEvent && focusedPoint && <TimelineFocusAssets t={t} key={focusedEvent.id} canvas={canvas}
-          event={focusedEvent} catalog={assetCatalog} size={size} closing={Boolean(focusInView?.closing)}
-          network={assetRelations} focusedAsset={focusedAsset} origin={focusedAsset ? focusInView?.assetClickPosition : null}
-          onFocusAsset={focusAsset} onNavigate={navigateFocus} onBack={backFromFocus} onExited={completeEventFocusExit}>
-          <FocusedEvent t={t} event={focusedEvent} settings={settings} onEdit={openEvent} />
-        </TimelineFocusAssets>}
+        {focusedEvent && focusedPoint && (RelationGraph
+          ? <RelationGraph key={focusedEvent.id} active={active} catalog={assetCatalog} size={size}
+            closing={Boolean(focusInView?.closing)} network={assetRelations} focusedAsset={focusedAsset}
+            origin={focusedAsset ? focusInView?.assetClickPosition : null}
+            collection={{assetIds: focusedEvent.assetIds, content: <FocusedEvent t={t} event={focusedEvent} settings={settings} onEdit={openEvent}/>}}
+            breadcrumbs={[{label: t("时间线"), onNavigate: () => navigateFocus("timeline")},
+              {label: focusedEvent.title, onNavigate: () => navigateFocus("event")}]}
+            breadcrumbLabel={t("时间线浏览路径")} onFocusAsset={focusAsset} onNavigate={navigateFocus}
+            onBack={backFromFocus} onExited={completeEventFocusExit}/>
+          : <EventAssetList key={focusedEvent.id} t={t} catalog={assetCatalog} assetIds={focusedEvent.assetIds}
+            closing={Boolean(focusInView?.closing)} onBack={backFromFocus} onExited={completeEventFocusExit}>
+            <FocusedEvent t={t} event={focusedEvent} settings={settings} onEdit={openEvent}/>
+          </EventAssetList>)}
       </>}
       {snapshot.loading && <div className="timeline-events-feedback" role="status">{t("正在读取时间线事件…")}</div>}
       {!snapshot.loading && snapshot.error && <div className="timeline-events-feedback" role="alert">

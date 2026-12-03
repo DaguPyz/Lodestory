@@ -22,6 +22,8 @@
       import {CanvasSurface} from "/src/plugins/canvas/CanvasSurface.tsx";
       import {createCanvasViewport} from "/src/plugins/canvas/createCanvasViewport.ts";
       import {createTimelineCanvasView, TimelineCanvas} from "/src/plugins/timeline/TimelineCanvas.tsx";
+      import {AssetRelationGraph} from "/src/plugins/asset-relation-graph/AssetRelationGraph.tsx";
+      import {sourceText} from "/src/utils/sourceText.ts";
       import {ContextMenuProvider} from "/src/plugins/context-menu/ContextMenuProvider.tsx";
       import {ContextMenuRegion} from "/src/plugins/context-menu/ContextMenuRegion.tsx";
 
@@ -132,6 +134,7 @@
         return viewport;
       }};
       const contextMenus = {Region: ContextMenuRegion};
+      const RelationGraph = props => React.createElement(AssetRelationGraph, {...props, canvas, t: sourceText});
       const root = createRoot(document.querySelector("#root"));
       let canvasView = createTimelineCanvasView(createCanvasViewport());
       let otherCanvasView = createTimelineCanvasView(createCanvasViewport());
@@ -142,7 +145,7 @@
       const oldViewports = [];
       function render() {
         root.render(mounted ? React.createElement(ContextMenuProvider, null, React.createElement("div", {className: "fixture-host"},
-          React.createElement(TimelineCanvas, {canvas, contextMenus, assetCatalog, canvasView,
+          React.createElement(TimelineCanvas, {canvas, contextMenus, assetCatalog, canvasView, RelationGraph,
             assetRelations: showRelations ? assetRelations : null,
             active, title: "性能回归", axis: axisStore, events: eventStore, openToken}))) : null);
       }

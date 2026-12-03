@@ -1,4 +1,4 @@
-export const timelineFocusEventCenter = {x: 50, y: 50};
+export const orbitCenter = {x: 50, y: 50};
 const nodeSpacing = 96;
 // Leave room for the 36px node radius, hover growth, category dot and idle drift.
 const edgeInset = 48;
@@ -53,7 +53,7 @@ export function layoutRelationLabels(relations: readonly RelationLabel[], diamet
   }
   const centerSize = Math.max(24, 6 * nodeRem);
   const peerSize = Math.max(24, 4.5 * nodeRem);
-  occupy(boundsAt(timelineFocusEventCenter, centerSize + 4, centerSize + 4));
+  occupy(boundsAt(orbitCenter, centerSize + 4, centerSize + 4));
   for (const relation of relations) occupy(boundsAt(relation.position, peerSize + 4, peerSize + 4));
 
   const preferred = relations.filter(({id}) => id === selectedId || id === focusedId);
@@ -74,7 +74,7 @@ export function layoutRelationLabels(relations: readonly RelationLabel[], diamet
 }
 
 /** Positions and travel share the same center, so assets emerge from the event. */
-export function getTimelineAssetOrbit(groups: readonly {count: number}[], size: {width: number; height: number},
+export function getAssetOrbit(groups: readonly {count: number}[], size: {width: number; height: number},
   {spacing = nodeSpacing, offsetRings = false}: {spacing?: number; offsetRings?: boolean} = {}) {
   const count = groups.reduce((sum, group) => sum + group.count, 0);
   const innerRadius = Math.max(spacing, Math.min(size.width, size.height) / 2 - edgeInset);

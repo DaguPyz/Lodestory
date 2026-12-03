@@ -1,4 +1,5 @@
 import type {EditorCompletion, EditorHighlight, EditorHighlightPreview, EditorHighlights} from "@lodestory/sdk/body-editor";
+import type {FloatingCardInspection} from "@lodestory/sdk/floating-cards";
 import {createPlainTextModel, normalizeInsertedText} from "./textModel";
 import {createPlainTextHistory} from "./history";
 import {nextTextBoundary, previousTextBoundary, TextLayout} from "./textLayout";
@@ -8,7 +9,6 @@ import {appendStyledText, createPlainTextHighlights} from "./plainTextHighlights
 export type TextSelection = {anchor: number; head: number};
 export type SearchOptions = {caseSensitive?: boolean; regexp?: boolean; wholeWord?: boolean};
 export type SearchRequest = {replace: boolean; selected: string};
-export type HighlightInspection = {preview: EditorHighlightPreview; anchor: {left: number; top: number; bottom: number}};
 export type PlainTextDriver = ReturnType<typeof createPlainTextDriver>;
 type SearchAlignment = "nearest" | "center";
 const drivers = new WeakMap<HTMLElement, PlainTextDriver>();
@@ -20,7 +20,8 @@ export function createPlainTextDriver(root: HTMLElement, initialContent: string,
   onChange(content: string): void;
   onError(error: Error): void;
   onOpenSearch(request: SearchRequest): void;
-  onInspect?(inspection: HighlightInspection): void;
+  canInspect?(): boolean;
+  onInspect?(inspection: FloatingCardInspection): void;
 }) {
   let model = createPlainTextModel(initialContent);
   let history = createPlainTextHistory(model);
@@ -619,7 +620,7 @@ export function createPlainTextDriver(root: HTMLElement, initialContent: string,
     if (event.button !== 0) return;
     event.preventDefault();
     const preview = event.target instanceof Element && previewTargets.get(event.target)?.preview;
-    if (!composing && preview && callbacks.onInspect && (event.metaKey || event.ctrlKey)) {
+    if (!composing && preview && (event.metaKey || event.ctrlKey) && callbacks.canInspect?.()) {
       completion?.close();
       previewPress = {pointerId: event.pointerId, x: event.clientX, y: event.clientY, preview};
       return;

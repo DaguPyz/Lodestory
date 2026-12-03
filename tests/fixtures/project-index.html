@@ -14,6 +14,7 @@
       const query = new URLSearchParams(location.search);
       const scenario = query.get("scenario");
       const manuscriptRelations = scenario === "asset-template-workspace-manuscript-relations";
+      const cardProbe = scenario === "asset-template-workspace-highlight-cards" && query.get("cardProbe") === "1";
       const encode = text => Array.from(new TextEncoder().encode(text));
       const decodeBase64 = value => Array.from(atob(value), char => char.charCodeAt(0));
       function encodedFile(path, bytes) {
@@ -474,7 +475,7 @@
         return { project: opened, projects: records };
       }, { shouldMockEvents: true });
       const layoutTest = new URLSearchParams(location.search).get("layout");
-      if (manuscriptRelations || layoutTest === "alternative" || layoutTest === "probes") {
+      if (manuscriptRelations || cardProbe || layoutTest === "alternative" || layoutTest === "probes") {
         const {createAppRuntime} = await import("/src/app/createAppRuntime.ts");
         const {createAppPlugins} = await import("/src/app/appPlugins.ts");
         let plugins = createAppPlugins();
@@ -485,9 +486,15 @@
           const {createLayoutProbesPlugin} = await import("./layout-probes.tsx");
           plugins = [...plugins, createLayoutProbesPlugin()];
         }
+        const cardsProbe = cardProbe ? await import("./floating-cards-probe.tsx") : null;
+        if (cardsProbe) plugins = [...plugins, cardsProbe.createFloatingCardsProbe()];
         const runtime = await createAppRuntime(plugins);
         if (manuscriptRelations) window.__projectFixture = Object.freeze({...window.__projectFixture,
           removeRelationGraph: () => runtime.unmount("asset-relation-graph"),
+        });
+        if (cardsProbe) window.__projectFixture = Object.freeze({...window.__projectFixture,
+          removeCardProbe: () => runtime.unmount(cardsProbe.floatingCardsProbeId),
+          removeFloatingCards: () => runtime.unmount("asset-floating-cards"),
         });
       } else {
         await import("/src/main.tsx");

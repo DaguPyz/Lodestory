@@ -2,6 +2,7 @@ import type {ComponentType, ReactNode} from "react";
 import type {ConfigItem} from "./config.js";
 import {createServiceKey} from "./ServiceKey.js";
 import type {PluginContribution} from "./Plugin.js";
+import type {FloatingCardInfo, FloatingCardInfoSection, FloatingCardPreview} from "./floating-cards.js";
 
 /** 持久化到文档工作区的正文格式。 */
 export type EditorFormat = "plain-text";
@@ -52,29 +53,13 @@ export type EditorTextSource<Result> = Readonly<{
 /** Context contains only text immediately before the caret, within its logical line. */
 export type EditorCompletion = EditorTextSource<EditorCompletionCandidate>;
 
-export type EditorHighlightInfoSection = Readonly<{
-    id: string;
-    title?: string;
-    fields: readonly Readonly<{id: string; label: string; value: string}>[];
-}>;
-export type EditorHighlightInfo = Readonly<{
-    id: string;
-    title: string;
-    subtitle?: string;
-    description?: string;
-    sections?: readonly EditorHighlightInfoSection[];
-}>;
+export type EditorHighlightInfoSection = FloatingCardInfoSection;
+export type EditorHighlightInfo = FloatingCardInfo;
 
 /** Optional read-only information attached to a highlight. All occurrences of the same target share a key. */
-export type EditorHighlightPreview = Readonly<{
-    key: string;
-    /** Stable target IDs when this preview can be restored by its source in a later session. */
-    targetIds?: readonly string[];
-    /** A stable snapshot until the data changes. Empty when the target or source is withdrawn. */
-    getSnapshot(): readonly EditorHighlightInfo[];
+export type EditorHighlightPreview = FloatingCardPreview & Readonly<{
     /** Live actions on this highlight. Changes are reported by the highlight source. */
     getContextMenuActions?(): readonly EditorContextMenuAction[];
-    subscribe(listener: () => void): () => void;
 }>;
 
 /** A foreground style for a range of UTF-16 offsets relative to the queried text. */

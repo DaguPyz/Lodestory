@@ -27,6 +27,7 @@ function setup({rejectContentId, editorDefaults = {"plain-text": "plain-text"}} 
   const {layoutKey} = fixture.requireSdk("@lodestory/sdk/layout");
   const {uiKey, uiInteractionKey} = fixture.requireSdk("@lodestory/sdk/ui");
   const {bodyEditorKey, bodyEditorDefaultEditorsConfig} = fixture.requireSdk("@lodestory/sdk/body-editor");
+  const {floatingCardsKey} = fixture.requireSdk("@lodestory/sdk/floating-cards");
   const session = {id: "session-one", project: {id: "project-one", name: "第一本", path: "/stories/one"}};
   let workbenchSnapshot = {session, active: true, busy: false};
   const workbenchListeners = new Set();
@@ -96,6 +97,7 @@ function setup({rejectContentId, editorDefaults = {"plain-text": "plain-text"}} 
       if (provided.has(key)) return provided.get(key);
       if (key === configKey) return config;
       if (key === i18nKey) return undefined;
+      if (key === floatingCardsKey) return {};
       if (key === workbenchKey) return workbench;
       if (key === projectStorageKey) return {getFiles: () => null};
       if (key === documentsKey) return documents;

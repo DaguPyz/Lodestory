@@ -821,7 +821,7 @@ test("self-built plain-text editor keeps a huge source editable with a bounded v
         await mouse("mousePressed", x, y, "left", 1, modifier);
         await mouse("mouseReleased", x, y, "left", 0, modifier);
       };
-      const cards = ".plain-text-highlight-card";
+      const cards = ".asset-floating-card";
       const count = () => evaluate(`document.querySelectorAll('${cards}').length`);
       await fixture("setProps", {content: text});
       await fixture("setCompletionAssets", assets);
@@ -837,7 +837,7 @@ test("self-built plain-text editor keeps a huge source editable with a bounded v
       assert.deepEqual(await evaluate(`[...document.querySelectorAll('${cards} header button')].map(button => button.getAttribute('aria-label'))`),
         ["展开详情", "关闭卡片 林川"]);
       assert.equal(await evaluate(`document.querySelector('${cards} [aria-expanded="false"]') !== null
-        && !document.querySelector('${cards} .plain-text-highlight-card-category, ${cards} dl')`), true);
+        && !document.querySelector('${cards} .asset-floating-card-category, ${cards} dl')`), true);
       assert.deepEqual((await fixture("snapshot")).selection, before.selection, "inspection keeps the editor selection");
       const handle = await rect(`${cards} [role="group"]`);
       const start = {x: handle.x + 15, y: handle.y + handle.height / 2};
@@ -929,8 +929,8 @@ test("self-built plain-text editor keeps a huge source editable with a bounded v
 
     await t.test("workbench cards cross into the file tree and restore on tab and project reopen", async () => {
       const rootUrl = `http://127.0.0.1:${address.port}/tests/fixtures/project-index.html`;
-      await cdp("Page.navigate", {url: `${rootUrl}?scenario=asset-template-workspace-highlight-cards`});
-      const card = ".layout-floating-layer .plain-text-highlight-card";
+      await cdp("Page.navigate", {url: `${rootUrl}?scenario=asset-template-workspace-highlight-cards&cardProbe=1`});
+      const card = ".layout-floating-layer .asset-floating-card";
       const project = 'button[aria-label="打开项目 测试故事"]';
       const file = '.file-tree button[title="故事大纲.txt"]';
       const rect = selector => evaluate(`document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect().toJSON()`);
@@ -941,16 +941,28 @@ test("self-built plain-text editor keeps a huge source editable with a bounded v
         return true;
       })()`), `Could not activate ${selector}.`, 10000, browserDiagnostics);
       const readJson = path => evaluate(`window.__projectFixture?.readJson(${JSON.stringify(path)})`);
+      const clickAsset = async (modifiers = commandModifier) => {
+        const term = await waitFor(() => rect('.plain-text-viewport [data-inspectable]'), "The asset name was not highlighted.");
+        const x = term.x + term.width / 2, y = term.y + term.height / 2;
+        await mouse("mousePressed", x, y, "left", 1, modifiers);
+        await mouse("mouseReleased", x, y, "left", 0, modifiers);
+      };
       const indexPath = ".lodestory/documents/index.json";
       const cardPath = ".lodestory/plain-text-editor/highlight-cards.json";
       await activate(project);
+      await activate('button[aria-label="从工作台预览林舟"]');
+      await waitFor(() => evaluate(`document.querySelector('${card} h2')?.textContent === "林舟"`),
+        "The workbench could not open a card directly by asset ID.");
+      assert.equal(await evaluate(`Boolean(document.querySelector('.plain-text-editor'))`), false, "the direct call does not use the editor");
+      assert.equal(await evaluate("window.__projectFixture.removeFloatingCards().then(() => false, error => String(error).includes('test-floating-cards-probe'))"), true);
+      await activate(`${card} button[aria-label="关闭卡片 林舟"]`);
+      await evaluate("window.__projectFixture.removeCardProbe()");
+
       await activate(file);
       const index = await waitFor(() => readJson(indexPath), "Opening the legacy file did not save a document ID.");
       const [documentId] = Object.keys(index.documents);
       assert.equal(index.documents[documentId], "故事大纲.txt");
-      const term = await waitFor(() => rect('.plain-text-viewport [data-inspectable]'), "The asset name was not highlighted.");
-      await mouse("mousePressed", term.x + term.width / 2, term.y + term.height / 2, "left", 1, commandModifier);
-      await mouse("mouseReleased", term.x + term.width / 2, term.y + term.height / 2, "left", 0, commandModifier);
+      await clickAsset();
       const opened = await waitFor(() => rect(card), "The asset was not rendered in the workbench layer.");
       const handle = await rect(`${card} [role="group"]`);
       const start = {x: handle.x + 15, y: handle.y + handle.height / 2};
@@ -994,6 +1006,11 @@ test("self-built plain-text editor keeps a huge source editable with a bounded v
 
       await activate(`${card} button[aria-label="关闭卡片 林舟"]`);
       await waitFor(async () => !(await readJson(cardPath))?.documents[documentId], "Closing the card did not remove its recovery record.");
+      await clickAsset();
+      await waitFor(() => rect(card), "The manuscript card could not be opened again.");
+      const rejection = await evaluate("window.__projectFixture.removeFloatingCards().then(() => '', error => String(error))");
+      assert.match(rejection, /required by plugins: 'plain-text-editor'/);
+      assert.ok(await rect(card), "the card remains open when the required provider cannot be stopped");
     });
 
     assert.deepEqual(pageErrors, [], "the browser reports no editor exceptions");

@@ -10,29 +10,41 @@ test("plain text editor registers only TXT and loads its own component on demand
   const {bodyEditorKey} = fixture.requireSdk("@lodestory/sdk/body-editor");
   const {i18nKey} = fixture.requireSdk("@lodestory/sdk/i18n");
   const {workbenchKey} = fixture.requireSdk("@lodestory/sdk/workbench");
-  const {projectStorageKey} = fixture.requireSdk("@lodestory/sdk/project-storage");
+  const {floatingCardsKey} = fixture.requireSdk("@lodestory/sdk/floating-cards");
+  const {EngineCore} = fixture.loadModule("plugin-core/EngineCore.ts");
+  const core = new EngineCore();
   const i18n = {};
+  const floatingCards = {Layer: () => null, open: () => false, openAssets: () => false};
   const {createPlainTextEditorPlugin} = fixture.loadModule("plugins/plain-text-editor/plainTextEditorPlugin.ts");
 
   const definitions = new Map();
   const removed = [];
   const service = {registerEditor(definition) {
     definitions.set(definition.id, definition);
-    return () => { removed.push(definition.id); definitions.delete(definition.id); };
+    const remove = () => {
+      if (definitions.delete(definition.id)) removed.push(definition.id);
+    };
+    return Object.assign(remove, {associate() {}, check() {}, withdraw: remove});
   }};
   const plugin = createPlainTextEditorPlugin();
   assert.equal(plugin.id, "plain-text-editor");
-  assert.deepEqual(Array.from(plugin.requires), [bodyEditorKey, i18nKey, workbenchKey, projectStorageKey]);
-  plugin.activate({track: value => value, get(key) {
-    if (key === i18nKey) return i18n;
-    if (key === workbenchKey) return {getSnapshot: () => ({session: null}), registerParticipant: value => {
-      assert.equal(value.id, "plain-text-editor");
-      return async () => { removed.push("participant"); };
-    }};
-    if (key === projectStorageKey) return {getFiles: () => null};
-    assert.strictEqual(key, bodyEditorKey);
-    return service;
-  }});
+  assert.deepEqual(Array.from(plugin.requires), [bodyEditorKey, i18nKey, floatingCardsKey, workbenchKey]);
+  const editorServices = {
+    id: "test-editor-services", version: "0.1.0", requires: [], provides: [bodyEditorKey, i18nKey, workbenchKey],
+    activate(context) {
+      context.provide(bodyEditorKey, service);
+      context.provide(i18nKey, i18n);
+      context.provide(workbenchKey, {getSnapshot: () => ({session: {id: "session"}})});
+    },
+  };
+  const cardProvider = {
+    id: "test-floating-cards", version: "0.1.0", requires: [], provides: [floatingCardsKey],
+    activate(context) { context.provide(floatingCardsKey, floatingCards); },
+  };
+  await assert.rejects(core.mountAll([plugin, editorServices]),
+    error => error.message.includes(`requires service '${floatingCardsKey}', which has no provider`));
+  assert.equal(definitions.size, 0, "the editor cannot register without its card provider");
+  await core.start([plugin, editorServices, cardProvider]);
 
   const definition = definitions.get("plain-text");
   assert.ok(definition);
@@ -44,9 +56,12 @@ test("plain text editor registers only TXT and loads its own component on demand
   const localized = loaded.default({content: "sample"});
   assert.strictEqual(localized.type, PlainTextStub);
   assert.strictEqual(localized.props.i18n, i18n);
+  assert.equal(localized.props.sessionId, "session");
+  assert.strictEqual(localized.props.floatingCards, floatingCards);
   assert.equal(localized.props.content, "sample");
 
+  await assert.rejects(core.unmount(cardProvider.id), /required by plugins: 'plain-text-editor'/);
+  await core.unmountAll();
   await plugin.deactivate();
-  await plugin.deactivate();
-  assert.deepEqual(removed, ["plain-text", "participant"]);
+  assert.deepEqual(removed, ["plain-text"]);
 });

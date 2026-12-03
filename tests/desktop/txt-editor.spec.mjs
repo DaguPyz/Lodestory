@@ -149,18 +149,18 @@ describe("TXT-only document editor", () => {
             metaKey: /Mac/.test(navigator.platform), ctrlKey: !/Mac/.test(navigator.platform), clientX: x + width / 2, clientY: y + height / 2}));
         }
       });
-      const card = await $(".plain-text-highlight-card");
+      const card = await $(".asset-floating-card");
       await card.waitForDisplayed({timeout: 5000});
       assert.equal(await card.$("h2").getText(), "林川");
       assert.match(await card.$('[aria-label="资产简介"]').getText(), /^白石城的守门人/u);
-      assert.equal(await card.$(".plain-text-highlight-card-category").isExisting(), false);
+      assert.equal(await card.$(".asset-floating-card-category").isExisting(), false);
       await card.$('button[aria-label="展开详情"][aria-expanded="false"]').click();
       const collapse = await card.$('button[aria-label="收起详情"][aria-expanded="true"]');
       await collapse.waitForDisplayed({timeout: 5000});
-      assert.equal(await card.$(".plain-text-highlight-card-category").getText(), "角色");
-      assert.match(await card.$(".plain-text-highlight-card-description").getText(), /^白石城的守门人/u);
+      assert.equal(await card.$(".asset-floating-card-category").getText(), "角色");
+      assert.match(await card.$(".asset-floating-card-description").getText(), /^白石城的守门人/u);
       const details = await browser.execute(() => {
-        const body = document.querySelector('.plain-text-highlight-card-body[aria-label="卡片详情"]');
+        const body = document.querySelector('.asset-floating-card-body[aria-label="卡片详情"]');
         const display = Array.from(body.querySelectorAll("dt"), term => [term.textContent, term.nextElementSibling.textContent]);
         const scrollable = body.scrollHeight > body.clientHeight;
         body.scrollTop = body.scrollHeight;

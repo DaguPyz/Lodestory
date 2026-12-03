@@ -19,8 +19,8 @@ test("a new card position queued during the first save survives an overlapping p
     }
   }});
   const project = fixture.files("/book", {canMutate: () => writable});
-  const {createHighlightCardStore} = fixture.f.loadModule("plugins/plain-text-editor/highlightCardStore.ts");
-  const store = createHighlightCardStore(project.service);
+  const {createFloatingCardStore} = fixture.f.loadModule("plugins/asset-floating-cards/floatingCardStore.ts");
+  const store = createFloatingCardStore(project.service);
   const resume = project.service.subscribe(store.resumeSave);
   try {
     await store.load();
@@ -41,7 +41,7 @@ test("a new card position queued during the first save survives an overlapping p
     const saved = JSON.parse(new TextDecoder().decode(Uint8Array.from(fixture.disk.get(`/book/${path}`))));
     assert.deepEqual(saved.documents[documentId], [{assetIds, ...lastPosition}]);
 
-    const restored = createHighlightCardStore(project.service);
+    const restored = createFloatingCardStore(project.service);
     try {
       await restored.load();
       assert.deepEqual({...restored.get(documentId)[0].position}, lastPosition);

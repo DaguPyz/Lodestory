@@ -8,6 +8,7 @@ const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const sdkSourceRoot = resolve(repositoryRoot, "packages/sdk/src");
 const publicEntries = {
   "@lodestory/sdk/body-editor": ["body-editor.ts"],
+  "@lodestory/sdk/floating-cards": ["floating-cards.ts"],
   "@lodestory/sdk/canvas": ["canvas.ts"],
   "@lodestory/sdk/timeline": ["timeline.ts"],
   "@lodestory/sdk/asset-catalog": ["asset-catalog.ts"],

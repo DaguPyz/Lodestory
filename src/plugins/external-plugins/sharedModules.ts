@@ -23,6 +23,7 @@ import * as storage from "@lodestory/sdk/project-storage";
 import * as tasks from "@lodestory/sdk/background-tasks";
 import * as documents from "@lodestory/sdk/documents";
 import * as bodyEditor from "@lodestory/sdk/body-editor";
+import * as floatingCards from "@lodestory/sdk/floating-cards";
 import * as canvas from "@lodestory/sdk/canvas";
 import * as timeline from "@lodestory/sdk/timeline";
 import * as assetCatalog from "@lodestory/sdk/asset-catalog";
@@ -43,6 +44,7 @@ const modules: Record<string, object> = {
   "@lodestory/sdk/workbench-tabs": workbenchTabs,
   "@lodestory/sdk/project-storage": storage, "@lodestory/sdk/background-tasks": tasks,
   "@lodestory/sdk/documents": documents, "@lodestory/sdk/body-editor": bodyEditor,
+  "@lodestory/sdk/floating-cards": floatingCards,
   "@lodestory/sdk/canvas": canvas, "@lodestory/sdk/timeline": timeline,
   "@lodestory/sdk/asset-catalog": assetCatalog, "@lodestory/sdk/context-menu": contextMenu,
   "@lodestory/sdk/project-search": projectSearch, "@lodestory/sdk/shortcuts": shortcuts,

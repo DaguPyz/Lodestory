@@ -26,6 +26,7 @@ import * as packageNativeProcessLoader from "@lodestory/sdk/native-process-loade
 import * as packageNativeLibraryLoader from "@lodestory/sdk/native-library-loader";
 import * as packageSearch from "@lodestory/sdk/project-search";
 import * as packageBodyEditor from "@lodestory/sdk/body-editor";
+import * as packageFloatingCards from "@lodestory/sdk/floating-cards";
 import * as packageCanvas from "@lodestory/sdk/canvas";
 import * as packageTimeline from "@lodestory/sdk/timeline";
 import * as packageAssetCatalog from "@lodestory/sdk/asset-catalog";
@@ -39,7 +40,7 @@ const packageManifest = JSON.parse(readFileSync(new URL("../packages/sdk/package
 
 test("SDK package exposes ESM root and all public capability entry points", () => {
   assert.equal(packageManifest.type, "module");
-  assert.deepEqual(Object.keys(packageManifest.exports).sort(), [".", "./asset-catalog", "./asset-editor", "./asset-relations", "./background-tasks", "./body-editor", "./canvas", "./config", "./context-menu", "./documents", "./error", "./external-plugins", "./i18n", "./layout", "./native-library-loader", "./native-process-loader", "./navigation-layout", "./plugin-packages", "./plugin-runtime", "./project-search", "./project-storage", "./settings", "./shortcuts", "./theme", "./timeline", "./ui", "./window-shell", "./workbench", "./workbench-tabs"]);
+  assert.deepEqual(Object.keys(packageManifest.exports).sort(), [".", "./asset-catalog", "./asset-editor", "./asset-relations", "./background-tasks", "./body-editor", "./canvas", "./config", "./context-menu", "./documents", "./error", "./external-plugins", "./floating-cards", "./i18n", "./layout", "./native-library-loader", "./native-process-loader", "./navigation-layout", "./plugin-packages", "./plugin-runtime", "./project-search", "./project-storage", "./settings", "./shortcuts", "./theme", "./timeline", "./ui", "./window-shell", "./workbench", "./workbench-tabs"]);
 
   assert.equal(packageManifest.exports["./body-editor"].import, "./dist/body-editor.js");
   assert.equal(packageManifest.exports["./body-editor"].types, "./dist/body-editor.d.ts");
@@ -64,6 +65,7 @@ test("SDK package exposes ESM root and all public capability entry points", () =
     ["./context-menu", "context-menu"],
     ["./shortcuts", "shortcuts"],
     ["./documents", "documents"],
+    ["./floating-cards", "floating-cards"],
     ["./project-storage", "project-storage"],
     ["./background-tasks", "background-tasks"],
     ["./native-process-loader", "native-process-loader"],
@@ -112,6 +114,8 @@ test("SDK package exposes ESM root and all public capability entry points", () =
   assert.equal(packageNativeProcessLoader.nativeProcessLoaderKey, "app/native-process-loader");
   assert.equal(packageNativeLibraryLoader.nativeLibraryLoaderKey, "app/native-library-loader");
   assert.deepEqual(Object.keys(packageBodyEditor).sort(), ["bodyEditorContentIds", "bodyEditorDefaultEditorsConfig", "bodyEditorKey"]);
+  assert.deepEqual(Object.keys(packageFloatingCards).sort(), ["floatingCardsExternalCapability", "floatingCardsKey"]);
+  assert.equal(packageFloatingCards.floatingCardsKey, packageFloatingCards.floatingCardsExternalCapability.id);
   assert.deepEqual(Object.keys(packageCanvas), ["canvasKey"], "canvas behavior types do not add runtime exports");
   assert.deepEqual(Object.keys(packageTimeline), ["timelineKey"], "timeline behavior types do not add runtime exports");
   assert.deepEqual(Object.keys(packageAssetCatalog), ["assetCatalogKey"], "catalog behavior types do not add runtime exports");
@@ -221,6 +225,8 @@ test("SDK subpaths share one key module and need no host imports or runtime APIs
   const hostBodyEditorKey = sdk.requireSdk("@lodestory/sdk/body-editor").bodyEditorKey;
   assert.strictEqual(sdk.requireSdk("@lodestory/sdk/body-editor").bodyEditorKey, hostBodyEditorKey);
   assert.equal(hostBodyEditorKey, "app/body-editor");
+  const cards = sdk.requireSdk("@lodestory/sdk/floating-cards");
+  assert.strictEqual(sdk.requireSdk("@lodestory/sdk/floating-cards").floatingCardsKey, cards.floatingCardsKey);
   const hostCanvasKey = sdk.requireSdk("@lodestory/sdk/canvas").canvasKey;
   assert.strictEqual(sdk.requireSdk("@lodestory/sdk/canvas").canvasKey, hostCanvasKey);
   assert.equal(hostCanvasKey, "app/canvas");

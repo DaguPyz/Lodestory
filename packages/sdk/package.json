@@ -96,6 +96,10 @@
       "types": "./dist/body-editor.d.ts",
       "import": "./dist/body-editor.js"
     },
+    "./floating-cards": {
+      "types": "./dist/floating-cards.d.ts",
+      "import": "./dist/floating-cards.js"
+    },
     "./canvas": {
       "types": "./dist/canvas.d.ts",
       "import": "./dist/canvas.js"

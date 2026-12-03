@@ -14,6 +14,9 @@ export function resolveUiPackageImport(specifier, load) {
   if (specifier === "@lodestory/ui") {
     return {handled: true, value: load(resolve(uiPackageRoot, "dist/index.js"))};
   }
+  if (specifier === "@lodestory/ui/pointer-drag") {
+    return {handled: true, value: load(resolve(uiPackageRoot, "dist/dialogDragController.js"))};
+  }
   if (specifier === "@lodestory/ui/styles.css") {
     return {handled: true, value: {}};
   }

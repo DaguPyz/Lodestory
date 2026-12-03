@@ -20,6 +20,7 @@ import {createOutlineDesignPlugin} from "../plugins/outline-design/outlineDesign
 import {createAssetManagementPlugin} from "../plugins/asset-management/assetManagementPlugin";
 import {createAssetRelationsPlugin} from "../plugins/asset-relations/assetRelationsPlugin";
 import {createAssetRelationGraphPlugin} from "../plugins/asset-relation-graph/assetRelationGraphPlugin";
+import {createAssetFloatingCardsPlugin} from "../plugins/asset-floating-cards/assetFloatingCardsPlugin";
 import {createCanvasPlugin} from "../plugins/canvas/canvasPlugin";
 import {createTimelinePlugin} from "../plugins/timeline/timelinePlugin";
 import {createBodyEditorPlugin} from "../plugins/body-editor/bodyEditorPlugin";
@@ -72,6 +73,7 @@ export function createAppPlugins(): readonly Plugin[] {
         createAssetManagementPlugin(),
         createAssetRelationsPlugin(),
         createAssetRelationGraphPlugin(),
+        createAssetFloatingCardsPlugin(),
         createBodyEditorPlugin(),
         createPlainTextEditorPlugin(),
         createAssetCompletionPlugin(),

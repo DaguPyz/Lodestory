@@ -1,33 +1,35 @@
 import type {Translate} from "@lodestory/sdk/i18n";
-import type {EditorHighlightInfo, EditorHighlights} from "@lodestory/sdk/body-editor";
+import type {FloatingCardInfo, FloatingCardLayerProps, FloatingCardPreview} from "@lodestory/sdk/floating-cards";
 import {useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent} from "react";
 import {Icon, IconButton, Select} from "@lodestory/ui";
 import {createDialogDragController} from "@lodestory/ui/pointer-drag";
-import type {HighlightCard, Point} from "./highlightCardStore";
+import type {FloatingCard as Card, Point} from "./floatingCardStore";
 
 const keyboardMoves: Partial<Record<string, Point>> = {
   ArrowLeft: {x: -1, y: 0}, ArrowRight: {x: 1, y: 0}, ArrowUp: {x: 0, y: -1}, ArrowDown: {x: 0, y: 1},
 };
 const inset = 8;
-const empty: readonly EditorHighlightInfo[] = [];
+const empty: readonly FloatingCardInfo[] = [];
 const noEntries = () => empty;
 const noSubscription = () => () => {};
-const unavailable = () => false;
+const availableByDefault = () => true;
 
-export function PlainTextHighlightCard({t, data, highlights, front, onRaise, onMove, onClose}: {
+export function FloatingCard({t, data, source, restoreAssets, front, onRaise, onMove, onClose}: {
   t: Translate;
-  data: HighlightCard;
-  highlights?: EditorHighlights;
+  data: Card;
+  source?: FloatingCardLayerProps["source"];
+  restoreAssets?(assetIds: readonly string[]): FloatingCardPreview;
   front: boolean;
   onRaise(): void;
   onMove(point: Point): void;
   onClose(): void;
 }) {
   const {assetIds, inspection} = data;
-  const sourceAvailable = useSyncExternalStore(highlights?.subscribe ?? noSubscription, highlights?.isAvailable ?? unavailable);
-  const preview = useMemo(() => sourceAvailable
-    ? (assetIds && highlights?.restorePreview?.(assetIds)) ?? inspection?.preview : undefined,
-  [sourceAvailable, highlights, assetIds, inspection]);
+  const sourceAvailable = useSyncExternalStore(source?.subscribe ?? noSubscription, source?.isAvailable ?? availableByDefault);
+  const preview = useMemo(() => {
+    if (!sourceAvailable) return undefined;
+    return (assetIds && source?.restorePreview?.(assetIds)) ?? inspection?.preview ?? (!source && assetIds ? restoreAssets?.(assetIds) : undefined);
+  }, [sourceAvailable, source, restoreAssets, assetIds, inspection]);
   const entries = useSyncExternalStore(preview?.subscribe ?? noSubscription, preview?.getSnapshot ?? noEntries);
   const anchor = inspection?.anchor;
   const [selected, setSelected] = useState<string>();
@@ -129,8 +131,8 @@ export function PlainTextHighlightCard({t, data, highlights, front, onRaise, onM
 
   if (!entry) return null;
   const summary = entry.description?.trim()
-    ? <p className="plain-text-highlight-card-description">{entry.description}</p> : null;
-  return <section className="plain-text-highlight-card" role="dialog" aria-labelledby={titleId} ref={card}
+    ? <p className="asset-floating-card-description">{entry.description}</p> : null;
+  return <section className="asset-floating-card" role="dialog" aria-labelledby={titleId} ref={card}
     data-front={front || undefined} onPointerDownCapture={onRaise} onFocusCapture={onRaise} onKeyDown={event => {
       if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
       event.preventDefault();
@@ -138,7 +140,7 @@ export function PlainTextHighlightCard({t, data, highlights, front, onRaise, onM
       if (!movement.current?.drag.cancel()) onClose();
     }}>
     <header>
-      <div className="plain-text-highlight-card-handle" ref={header} tabIndex={0} role="group"
+      <div className="asset-floating-card-handle" ref={header} tabIndex={0} role="group"
         title={t("拖动标题移动卡片")} aria-label={t("移动卡片 {title}，使用方向键", {values: {title: entry.title}})}
         onPointerDown={event => {
           if (event.button !== 0) return;
@@ -170,16 +172,16 @@ export function PlainTextHighlightCard({t, data, highlights, front, onRaise, onM
       </IconButton>
       <IconButton label={t("关闭卡片 {title}", {values: {title: entry.title}})} onClick={onClose}><Icon name="close" size="small" /></IconButton>
     </header>
-    {!expanded && summary && <div className="plain-text-highlight-card-body" role="region" aria-label={t("资产简介")} tabIndex={0}>
+    {!expanded && summary && <div className="asset-floating-card-body" role="region" aria-label={t("资产简介")} tabIndex={0}>
       {summary}
     </div>}
-    <div id={detailsId} hidden={!expanded} className="plain-text-highlight-card-body" role="region" aria-label={t("卡片详情")} tabIndex={0}>
+    <div id={detailsId} hidden={!expanded} className="asset-floating-card-body" role="region" aria-label={t("卡片详情")} tabIndex={0}>
       {expanded && <>
         {distinct ? <Select aria-label={t("选择同名资产")} value={entry.id} onValueChange={setSelected}
           options={entries.map(item => ({value: item.id, label: item.subtitle ? `${item.title} · ${item.subtitle}` : item.title}))} />
-          : entry.subtitle && <p className="plain-text-highlight-card-category">{entry.subtitle}</p>}
+          : entry.subtitle && <p className="asset-floating-card-category">{entry.subtitle}</p>}
         {summary}
-        {entry.sections?.map(section => <div className="plain-text-highlight-card-section" key={section.id}>
+        {entry.sections?.map(section => <div className="asset-floating-card-section" key={section.id}>
           {section.title && <h3>{section.title}</h3>}
           <dl>{section.fields.map(field => <div key={field.id}>
             <dt>{field.label}</dt><dd>{field.value}</dd>

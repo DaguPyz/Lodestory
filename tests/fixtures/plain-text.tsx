@@ -2,6 +2,8 @@ import {createRoot, type Root} from "react-dom/client";
 import PlainTextEditor from "../../src/plugins/plain-text-editor/PlainTextEditor";
 import {createPlainTextDriver, getPlainTextDriver} from "../../src/plugins/plain-text-editor/plainTextDriver";
 import {createAssetCompletionSource} from "../../src/plugins/asset-completion/assetCompletionSource";
+import {createFloatingCardStore} from "../../src/plugins/asset-floating-cards/floatingCardStore";
+import {createFloatingCardsService} from "../../src/plugins/asset-floating-cards/floatingCardsService";
 import {createEditorTextSourceRegistry} from "../../src/plugins/body-editor/editorTextSourceRegistry";
 import type {EditorCompletionCandidate, EditorHandle, EditorHighlight, EditorProps} from "../../packages/sdk/src/body-editor";
 import type {AssetCatalogAssetDetails, AssetCatalogSnapshot} from "../../packages/sdk/src/asset-catalog";
@@ -78,6 +80,8 @@ let initialDriver: ReturnType<typeof getPlainTextDriver>;
 let errorText: string | undefined;
 const completionRegistry = createEditorTextSourceRegistry<EditorCompletionCandidate>();
 const highlightRegistry = createEditorTextSourceRegistry<EditorHighlight>();
+const cardSession = {store: createFloatingCardStore()};
+const cards = createFloatingCardsService(id => id === "fixture" ? cardSession : undefined, () => !unmounted);
 let catalogSnapshot: AssetCatalogSnapshot;
 const catalogListeners = new Set<() => void>();
 const assetDetails = new Map<string, AssetCatalogAssetDetails>();
@@ -124,7 +128,9 @@ props = {
 };
 
 function render() {
-  if (!unmounted) root.render(<main className="fixture-main"><PlainTextEditor {...props}/></main>);
+  if (!unmounted) root.render(<main className="fixture-main">
+    <PlainTextEditor {...props} floatingCards={cards} sessionId="fixture"/>
+  </main>);
 }
 
 function getDriver() {
@@ -468,6 +474,7 @@ const fixture: FixtureApi = {
     if (unmounted) return;
     unmounted = true;
     root.unmount();
+    cardSession.store.dispose();
     fixture.removeCompletion();
     completionRegistry.dispose();
     highlightRegistry.dispose();

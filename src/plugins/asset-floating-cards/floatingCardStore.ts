@@ -1,21 +1,22 @@
 import type {ProjectFiles} from "@lodestory/sdk/project-storage";
+import type {FloatingCardInspection, FloatingCardScope} from "@lodestory/sdk/floating-cards";
 import {projectJsonFile} from "../../utils/projectJsonFile";
-import type {HighlightInspection} from "./plainTextDriver";
 
 export type Point = Readonly<{x: number; y: number}>;
-export type HighlightCard = Readonly<{
+export type FloatingCard = Readonly<{
   key: string;
   assetIds?: readonly string[];
-  inspection?: HighlightInspection;
+  inspection?: FloatingCardInspection;
   position?: Point;
 }>;
 
-const empty: readonly HighlightCard[] = [];
+const empty: readonly FloatingCard[] = [];
+// The existing document records remain readable by older application versions.
 const format = "lodestory.plain-text-highlight-cards";
 const path = ".lodestory/plain-text-editor/highlight-cards.json";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const sessionKey = (documentId: string) => `session:${documentId}`;
-type Records = Map<string, readonly HighlightCard[]>;
+const sessionKey = (id: string) => `session:${id}`;
+type Records = Map<string, readonly FloatingCard[]>;
 
 function parse(value: unknown): Records {
   const file = value as {format?: unknown; schemaVersion?: unknown; documents?: unknown} | null;
@@ -50,7 +51,7 @@ function serialize(documents: Records) {
 }
 
 /** Project-session presentation state and the small, durable subset used to reopen cards. */
-export function createHighlightCardStore(files?: ProjectFiles) {
+export function createFloatingCardStore(files?: ProjectFiles) {
   const file = files && projectJsonFile(files, path, parse, serialize);
   const documents: Records = new Map();
   const listeners = new Set<() => void>();
@@ -97,7 +98,7 @@ export function createHighlightCardStore(files?: ProjectFiles) {
     return operation;
   }
 
-  function set(key: string, cards: readonly HighlightCard[], persist: boolean) {
+  function set(key: string, cards: readonly FloatingCard[], persist: boolean) {
     if (!alive) return;
     if (cards.length) documents.set(key, cards);
     else documents.delete(key);
@@ -114,21 +115,21 @@ export function createHighlightCardStore(files?: ProjectFiles) {
     async beforeLeave() { await pending; return !deferredSave; },
     resumeSave() { if (deferredSave && !files?.getSnapshot().blocked) void flush(); },
     getError: () => error,
-    key(documentId: string, id?: string) { return id ?? sessionKey(documentId); },
+    key(scope: FloatingCardScope) { return scope.persistentId ?? sessionKey(scope.id); },
     get,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
-    assign(documentId: string, id: string) {
-      const key = sessionKey(documentId);
+    assign(scopeId: string, id: string) {
+      const key = sessionKey(scopeId);
       const cards = documents.get(key);
       if (!cards) return;
       documents.delete(key);
       const opened = new Set(cards.map(card => card.key));
       set(id, [...get(id).filter(card => !opened.has(card.key)), ...cards], true);
     },
-    open(documentKey: string, inspection: HighlightInspection) {
+    open(documentKey: string, inspection: FloatingCardInspection) {
       const assetIds = inspection.preview.targetIds;
       const key = assetIds?.length ? JSON.stringify(assetIds) : inspection.preview.key;
       const cards = get(documentKey);
@@ -156,4 +157,4 @@ export function createHighlightCardStore(files?: ProjectFiles) {
   };
 }
 
-export type HighlightCardStore = ReturnType<typeof createHighlightCardStore>;
+export type FloatingCardStore = ReturnType<typeof createFloatingCardStore>;

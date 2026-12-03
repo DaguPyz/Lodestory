@@ -1,6 +1,7 @@
-import type {AssetCatalog, AssetCatalogAssetDetails, AssetCatalogSnapshot} from "@lodestory/sdk/asset-catalog";
+import type {AssetCatalog, AssetCatalogSnapshot} from "@lodestory/sdk/asset-catalog";
 import type {AssetEditorService} from "@lodestory/sdk/asset-editor";
-import type {EditorCompletion, EditorContextMenuAction, EditorHighlightInfo, EditorHighlightInfoSection, EditorHighlightPreview, EditorHighlights} from "@lodestory/sdk/body-editor";
+import type {EditorCompletion, EditorContextMenuAction, EditorHighlightPreview, EditorHighlights} from "@lodestory/sdk/body-editor";
+import {createAssetPreviewFactory, indexAssetPreviewMetadata} from "../../utils/assetPreview";
 import type {AssetCompletionMessage, AssetCompletionReply, AssetTextHighlight, AssetTextQuery} from "./assetCompletionProtocol";
 
 type Query = {
@@ -8,7 +9,6 @@ type Query = {
   signal: AbortSignal;
   finish(reply?: AssetCompletionReply): void;
 };
-const emptyPreview: readonly EditorHighlightInfo[] = [];
 
 export function createAssetCompletionSource(catalog: AssetCatalog, objectMenu?: {
   editor: AssetEditorService;
@@ -17,7 +17,6 @@ export function createAssetCompletionSource(catalog: AssetCatalog, objectMenu?: 
 }): EditorCompletion & {highlights: EditorHighlights; dispose(): void} {
   let snapshot = catalog.getSnapshot();
   let objectActions = objectMenu?.editor.getObjectActions?.();
-  const details = catalog.details;
   const worker = new Worker(new URL("./assetCompletionWorker.ts", import.meta.url), {type: "module"});
   const listeners = new Set<() => void>();
   let alive = true;
@@ -26,7 +25,8 @@ export function createAssetCompletionSource(catalog: AssetCatalog, objectMenu?: 
   const pending: Partial<Record<AssetTextQuery["kind"], Query>> = {};
   let unsubscribeCatalog = () => {};
   let unsubscribeActions = () => {};
-  let previewLookup: ReturnType<typeof indexPreviewMetadata> | undefined;
+  let previewLookup: ReturnType<typeof indexAssetPreviewMetadata> | undefined;
+  const createAssetPreview = createAssetPreviewFactory(catalog, {getSnapshot: () => alive ? snapshot : null, subscribe});
 
   function available() { return alive && snapshot.loaded && !snapshot.blocked && snapshot.assets.length > 0; }
   function notify() { for (const listener of [...listeners]) listener(); }
@@ -132,7 +132,7 @@ export function createAssetCompletionSource(catalog: AssetCatalog, objectMenu?: 
     const actions = objectActions;
     if (!objectMenu || !actions?.length || !available()) return [];
     const {sessionId, t} = objectMenu;
-    const {assets, types} = previewLookup ??= indexPreviewMetadata(snapshot);
+    const {assets, types} = previewLookup ??= indexAssetPreviewMetadata(snapshot);
     const targets = ids.map(id => assets.get(id)).filter(asset => asset !== undefined);
     const categories = targets.map(asset => (asset.typeId && types.get(asset.typeId)) || t("未分类"));
     return targets.flatMap((asset, index) => {
@@ -159,44 +159,7 @@ export function createAssetCompletionSource(catalog: AssetCatalog, objectMenu?: 
     });
   }
   function createPreview(ids: readonly string[]): EditorHighlightPreview {
-    let last: AssetCatalogSnapshot | undefined;
-    let lastDetails: readonly (AssetCatalogAssetDetails | null)[] | undefined;
-    let info = emptyPreview;
-    return {
-      key: ids.join(","),
-      targetIds: Object.freeze([...ids]),
-      getContextMenuActions: () => menuActions(ids),
-      subscribe(listener) {
-        if (!alive) return () => {};
-        const unsubscribeDetails = details?.subscribe(listener);
-        const unsubscribeMetadata = subscribe(listener);
-        return () => {
-          try { unsubscribeDetails?.(); } finally { unsubscribeMetadata(); }
-        };
-      },
-      getSnapshot() {
-        if (!alive || !snapshot.loaded || snapshot.blocked) return emptyPreview;
-        const currentDetails = details && ids.map(id => details.getSnapshot(id));
-        if (last !== snapshot || currentDetails?.some((value, index) => value !== lastDetails?.[index])) {
-          const {assets, types} = previewLookup ??= indexPreviewMetadata(snapshot);
-          info = ids.flatMap((id, index) => {
-            const asset = assets.get(id);
-            if (!asset) return [];
-            const fields = currentDetails?.[index];
-            const sections: EditorHighlightInfoSection[] = [{id: "color", fields: [
-              {id: "color", label: "颜色标记", value: asset.color?.toUpperCase() ?? "默认"},
-            ]}];
-            if (fields?.templateFields.length) sections.push({id: "template", title: "模板字段", fields: fields.templateFields});
-            if (fields?.customFields.length) sections.push({id: "custom", title: "专属属性", fields: fields.customFields});
-            return [{id, title: asset.name, description: asset.description,
-              subtitle: (asset.typeId && types.get(asset.typeId)) || "未分类", sections}];
-          });
-          last = snapshot;
-          lastDetails = currentDetails;
-        }
-        return info;
-      },
-    };
+    return {...createAssetPreview(ids), getContextMenuActions: () => menuActions(ids)};
   }
   function attachPreviews(highlights: readonly AssetTextHighlight[]) {
     const previews = new Map<readonly string[], EditorHighlightPreview>();
@@ -219,9 +182,4 @@ export function createAssetCompletionSource(catalog: AssetCatalog, objectMenu?: 
     },
     dispose,
   };
-}
-
-function indexPreviewMetadata(snapshot: AssetCatalogSnapshot) {
-  return {assets: new Map(snapshot.assets.map(asset => [asset.id, asset])),
-    types: new Map(snapshot.types.map(type => [type.id, type.name]))};
 }

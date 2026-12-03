@@ -308,16 +308,15 @@ test("outline navigation switches independently while preserving editor contents
   await core.unmount("asset-relation-graph");
   await core.unmount("asset-relations");
   await core.unmount("asset-completion");
-  await core.unmount("asset-management");
-  assert.ok(!layout.getSnapshot().contents.some(({id}) => id === assetManagement.id), "unmounting asset-management revokes its contribution");
-  assert.ok(!layout.getSnapshot().contents.some(({id}) => id === assetTypes.id), "unmounting asset-management revokes its main contribution");
-  assert.ok(layout.getSnapshot().contents.some(({id}) => id === "body-editor.main"), "unmounting asset-management leaves the editor registered");
-  assert.strictEqual(workbench.getSnapshot().session, session, "revoking an asset participant retains the current project session");
+  await assert.rejects(core.unmount("asset-management"), /required by plugins: 'asset-floating-cards'/);
+  await assert.rejects(core.unmount("asset-floating-cards"), /required by plugins: 'plain-text-editor'/);
+  assert.strictEqual(workbench.getSnapshot().session, session, "a refused asset stop retains the current project session");
   await assert.rejects(core.unmount("workbench-toolbar"), error => error.phase === "check");
   assert.ok(layout.getSnapshot().contents.some(({id}) => id === "workbench.loading"),
     "unmounting the toolbar plugin leaves the workbench-owned loading contribution registered");
   assert.deepEqual(Array.from(layout.getSnapshot().contents, ({id}) => id).sort(), [
-    "body-editor.main", "project-management.files", "workbench-tabs.tabs", "workbench-toolbar.main", "workbench.loading", "writing-status.status",
+    "asset-management.assets", "asset-management.navigation", "asset-management.types", "body-editor.main", "project-management.files",
+    "workbench-tabs.tabs", "workbench-toolbar.main", "workbench.loading", "writing-status.status",
   ]);
   await f.createdCores.at(-1).unmount("writing-status");
   await assert.rejects(f.createdCores.at(-1).unmount("plain-text-editor"), error => error.phase === "check");

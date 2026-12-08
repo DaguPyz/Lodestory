@@ -8,6 +8,8 @@
   margin-top: var(--ui-space-7);
 }
 
+.settings-dialog[data-section-footer] { height: min(34rem, calc(100dvh - 6rem)); }
+
 .settings-dialog-panels {
   display: grid;
   flex: 1 1 auto;
@@ -32,6 +34,8 @@
   line-height: var(--ui-line-height-caption);
   font-weight: 600;
 }
+.settings-dialog[data-section-footer] .settings-navigation-group + .settings-navigation-group { margin-top: var(--ui-space-4); }
+.settings-dialog[data-section-footer] .settings-navigation-heading { padding-block: var(--ui-space-2); }
 .settings-navigation-items { display: grid; gap: var(--ui-space-1); }
 .settings-navigation-item {
   width: 100%;
@@ -59,8 +63,16 @@
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
-.settings-section-title {
+.settings-section-heading {
   margin: 0 0 var(--ui-space-6);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ui-space-3);
+}
+.settings-section-title {
+  margin: 0;
   font-size: var(--ui-font-size-title);
   line-height: var(--ui-line-height-title);
   font-weight: 600;
@@ -88,6 +100,7 @@
   .settings-navigation { display: flex; gap: var(--ui-space-5); padding: var(--ui-space-3) 0; overflow: auto; border-right: 0; border-bottom: 1px solid var(--ui-border-divider); }
   .settings-navigation-group { display: flex; align-items: center; flex-shrink: 0; }
   .settings-navigation-group + .settings-navigation-group { margin-top: 0; }
+  .settings-dialog[data-section-footer] .settings-navigation-group + .settings-navigation-group { margin-top: 0; }
   .settings-navigation-items { display: flex; }
   .settings-navigation-item { width: auto; white-space: nowrap; }
   .settings-section { padding: var(--ui-space-6) var(--ui-space-4) var(--ui-space-6) 0; }
@@ -99,7 +112,7 @@
   .settings-navigation-heading, .settings-navigation-item { padding-block: var(--ui-space-2); }
   .settings-navigation-item { min-height: 2rem; }
   .settings-section { padding-block: var(--ui-space-3); }
-  .settings-section-title { margin-bottom: var(--ui-space-3); }
+  .settings-section-heading { margin-bottom: var(--ui-space-3); }
 }
 
 @media (forced-colors: active) {

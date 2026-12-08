@@ -34,6 +34,8 @@ import {createI18nPlugin} from "../plugins/i18n/i18nPlugin";
 import {withPluginCatalog} from "../plugins/i18n/withPluginCatalog";
 import {createLanguageSettingsPlugin} from "../plugins/language-settings/languageSettingsPlugin";
 import {createSettingsPlugin} from "../plugins/settings/settingsPlugin";
+import {createAgentCorePlugin} from "../plugins/agent-core/agentCorePlugin";
+import {createAgentModelSettingsPlugin} from "../plugins/agent-model-settings/agentModelSettingsPlugin";
 import {createProjectSearchPlugin} from "../plugins/project-search/projectSearchPlugin";
 import {createDocumentSearchPlugin} from "../plugins/document-search/documentSearchPlugin";
 import {createShortcutsPlugin} from "../plugins/shortcuts";
@@ -83,6 +85,8 @@ export function createAppPlugins(): readonly Plugin[] {
         createWelcomePlugin(),
         createSettingsPlugin(),
         createLanguageSettingsPlugin(),
+        createAgentCorePlugin(),
+        createAgentModelSettingsPlugin(),
         createExternalPluginsPlugin(),
         createPluginManagementPlugin(),
     ].map(plugin => withPluginCatalog(plugin, getBuiltinPluginCatalog(plugin.id)));

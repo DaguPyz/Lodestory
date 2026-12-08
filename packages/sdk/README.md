@@ -6,6 +6,7 @@ Lodestory 插件使用的共享契约包，提供插件生命周期类型、能�
 
 - `@lodestory/sdk`：`Plugin`、`PluginContext`、`PluginStopCancelledError`、能力 key 与事件 key 类型和创建函数。
 - `@lodestory/sdk/config`：JSON 配置值、配置项、配置服务类型，以及共享单例 `configKey`。
+- `@lodestory/sdk/agent-models` 提供内置插件读取已保存模型配置、管理模型凭据、获取厂商型号和测试连接的契约。
 - `@lodestory/sdk/shortcuts`：命令、默认按键、作用域及用户覆盖接口，共享 `shortcutsKey`、命令 ID 和作用域 ID；实现见[快捷键插件](../../src/plugins/shortcuts/README.md)。
 - `@lodestory/sdk/ui`：UI 服务类型与共享单例 `uiKey`。
 - `@lodestory/sdk/navigation-layout`：应用导航布局服务、页面与导航元数据类型，以及共享单例 `navigationLayoutKey`。

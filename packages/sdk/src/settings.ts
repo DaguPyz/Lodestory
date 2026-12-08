@@ -7,8 +7,12 @@ export type SettingsSection = Readonly<{
   /** Stable grouping value and fallback heading. */
   group: string;
   title: string;
+  heading?: string;
   order?: number;
   render(): ReactNode;
+  renderHeaderActions?(): ReactNode;
+  /** Supply section actions alongside the settings dialog's close control. */
+  renderFooter?(close: ReactNode): ReactNode;
 }>;
 
 export type SettingsService = Readonly<{

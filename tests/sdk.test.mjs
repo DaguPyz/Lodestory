@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import test from "node:test";
 import ts from "typescript";
 import * as packageRoot from "@lodestory/sdk";
+import * as packageAgentModels from "@lodestory/sdk/agent-models";
 import * as packageUi from "@lodestory/sdk/ui";
 import * as packageError from "@lodestory/sdk/error";
 import * as packageLayout from "@lodestory/sdk/layout";
@@ -40,7 +41,7 @@ const packageManifest = JSON.parse(readFileSync(new URL("../packages/sdk/package
 
 test("SDK package exposes ESM root and all public capability entry points", () => {
   assert.equal(packageManifest.type, "module");
-  assert.deepEqual(Object.keys(packageManifest.exports).sort(), [".", "./asset-catalog", "./asset-editor", "./asset-relations", "./background-tasks", "./body-editor", "./canvas", "./config", "./context-menu", "./documents", "./error", "./external-plugins", "./floating-cards", "./i18n", "./layout", "./native-library-loader", "./native-process-loader", "./navigation-layout", "./plugin-packages", "./plugin-runtime", "./project-search", "./project-storage", "./settings", "./shortcuts", "./theme", "./timeline", "./ui", "./window-shell", "./workbench", "./workbench-tabs"]);
+  assert.deepEqual(Object.keys(packageManifest.exports).sort(), [".", "./agent-models", "./asset-catalog", "./asset-editor", "./asset-relations", "./background-tasks", "./body-editor", "./canvas", "./config", "./context-menu", "./documents", "./error", "./external-plugins", "./floating-cards", "./i18n", "./layout", "./native-library-loader", "./native-process-loader", "./navigation-layout", "./plugin-packages", "./plugin-runtime", "./project-search", "./project-storage", "./settings", "./shortcuts", "./theme", "./timeline", "./ui", "./window-shell", "./workbench", "./workbench-tabs"]);
 
   assert.equal(packageManifest.exports["./body-editor"].import, "./dist/body-editor.js");
   assert.equal(packageManifest.exports["./body-editor"].types, "./dist/body-editor.d.ts");
@@ -48,6 +49,7 @@ test("SDK package exposes ESM root and all public capability entry points", () =
   assert.equal(packageManifest.exports["./canvas"].types, "./dist/canvas.d.ts");
   for (const [specifier, target] of [
     [".", "index"],
+    ["./agent-models", "agent-models"],
     ["./error", "error"],
     ["./ui", "ui"],
     ["./layout", "layout"],
@@ -83,6 +85,8 @@ test("SDK package exposes ESM root and all public capability entry points", () =
 
   assert.deepEqual(Object.keys(packageRoot).sort(), ["PluginStopCancelledError", "createEventKey", "createServiceKey"]);
   assert.equal(new packageRoot.PluginStopCancelledError().name, "PluginStopCancelledError");
+  assert.equal(packageAgentModels.agentModelSettingsKey, "app/agent-model-settings");
+  assert.equal(packageAgentModels.agentModelAccessKey, "app/agent-model-access");
   assert.deepEqual(Object.keys(packageUi).sort(), ["UiNavigationCompleteError", "uiInitialPageConfig", "uiInteractionKey", "uiKey", "uiMotionConfig"]);
   assert.equal(typeof packageUi.UiNavigationCompleteError, "function");
   assert.deepEqual(Object.keys(packageError), ["errorUiKey"]);

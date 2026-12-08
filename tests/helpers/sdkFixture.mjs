@@ -15,6 +15,7 @@ const publicEntries = {
   "@lodestory/sdk/asset-editor": ["asset-editor.ts"],
   "@lodestory/sdk/asset-relations": ["asset-relations.ts"],
   "@lodestory/sdk/config": ["config.ts"],
+  "@lodestory/sdk/agent-models": ["agent-models.ts"],
   "@lodestory/sdk/i18n": ["i18n.ts"],
   "@lodestory/sdk/context-menu": ["context-menu.ts"],
   "@lodestory/sdk/documents": ["documents.ts"],

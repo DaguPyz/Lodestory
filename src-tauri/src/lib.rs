@@ -1,6 +1,7 @@
 #[cfg(any(not(feature = "desktop-e2e"), test))]
 mod app_config;
 mod app_tasks;
+mod agent_model_access;
 mod asset_tasks;
 mod background_tasks;
 mod document_commands;
@@ -40,6 +41,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             app.manage(app_tasks::create()?);
+            app.manage(std::sync::Arc::new(agent_model_access::ModelRequests::default()));
             let directory = app.path().app_config_dir()?;
             #[cfg(not(feature = "desktop-e2e"))]
             {
@@ -66,6 +68,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             greet,
+            agent_model_access::store_agent_model_credential,
+            agent_model_access::remove_agent_model_credential,
+            agent_model_access::start_agent_model_test,
+            agent_model_access::start_agent_model_list,
+            agent_model_access::cancel_agent_model_request,
             background_tasks::run_background_task,
             project_commands::list_recent_projects,
             project_commands::open_project,

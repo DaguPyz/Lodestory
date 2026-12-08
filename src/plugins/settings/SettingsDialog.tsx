@@ -10,6 +10,14 @@ function SectionContent({section}: {section: SettingsSection}) {
   return section.render();
 }
 
+function SectionHeaderActions({section}: {section: SettingsSection}) {
+  return section.renderHeaderActions?.();
+}
+
+function SectionFooter({section, close}: {section?: SettingsSection; close: ReactNode}) {
+  return section?.renderFooter?.(close) ?? <DialogActions>{close}</DialogActions>;
+}
+
 export function SettingsDialog({store, ErrorBoundary, i18n, children}: {
   store: SettingsStore;
   ErrorBoundary: ErrorUiService["ErrorBoundary"];
@@ -32,7 +40,7 @@ export function SettingsDialog({store, ErrorBoundary, i18n, children}: {
     <Dialog open={snapshot.open} onOpenChange={next => { if (!next) store.close(); }}
       title={title} moveLabel={t("移动弹框：{title}", {values: {title}})} moveHint={t("拖动标题移动；方向键移动，Shift 加速，Home 居中，拖动时按 Escape 取消。")}
       size="large" bodyLayout="fill" initialFocus={selectedButton}>
-      <div className="settings-dialog">
+      <div className="settings-dialog" data-section-footer={selected?.renderFooter ? "" : undefined}>
         <div className="settings-dialog-panels">
           <nav className="settings-navigation" aria-label={t("设置分类")}>
             {[...groups].map(([group, sections]) => <div className="settings-navigation-group" key={group}>
@@ -47,12 +55,21 @@ export function SettingsDialog({store, ErrorBoundary, i18n, children}: {
           </nav>
           <section key={selected?.id ?? "empty"} className="settings-section" aria-labelledby="settings-section-title">
             {selected && <>
-              <h2 id="settings-section-title" className="settings-section-title">{t(selected.title)}</h2>
+              <div className="settings-section-heading">
+                <h2 id="settings-section-title" className="settings-section-title">{t(selected.heading ?? selected.title)}</h2>
+                {selected.renderHeaderActions && <ErrorBoundary key={selected.id}>
+                  <SectionHeaderActions section={selected}/>
+                </ErrorBoundary>}
+              </div>
               <ErrorBoundary key={selected.id}><SectionContent section={selected}/></ErrorBoundary>
             </>}
           </section>
         </div>
-        <div className="settings-dialog-footer"><DialogActions><DialogClose variant="secondary">{t("关闭")}</DialogClose></DialogActions></div>
+        <div className="settings-dialog-footer">
+          <ErrorBoundary key={selected?.id ?? "empty"}>
+            <SectionFooter section={selected} close={<DialogClose variant="secondary">{t("关闭")}</DialogClose>}/>
+          </ErrorBoundary>
+        </div>
       </div>
     </Dialog>
   </>;

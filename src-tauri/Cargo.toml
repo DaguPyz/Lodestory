@@ -17,6 +17,7 @@ chrono = { version = "0.4", features = ["serde"] }
 dunce = "1"
 libloading = "0.7.4"
 percent-encoding = "2"
+reqwest = { version = "0.13", default-features = false, features = ["json", "native-tls"] }
 same-file = "1"
 rustix = { version = "1.1.5", features = ["fs"] }
 serde = { version = "1", features = ["derive"] }
@@ -29,8 +30,12 @@ tauri-plugin-opener = "2"
 tauri-plugin-wdio = { version = "1", optional = true }
 tauri-plugin-wdio-webdriver = { version = "1", optional = true }
 tempfile = "3"
+tokio = { version = "1", features = ["macros", "sync"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 zip = { version = "2.4.2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+keyring = { version = "3.6.3", features = ["apple-native", "windows-native"] }
 
 [features]
 desktop-e2e = ["dep:tauri-plugin-wdio", "dep:tauri-plugin-wdio-webdriver", "tauri/custom-protocol"]

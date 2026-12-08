@@ -42,10 +42,21 @@ export function createSettingsStore() {
       if (typeof section.id !== "string" || !section.id.trim()) throw new Error("Settings section id cannot be empty.");
       if (typeof section.group !== "string" || !section.group.trim()) throw new Error("Settings section group cannot be empty.");
       if (typeof section.title !== "string" || !section.title.trim()) throw new Error("Settings section title cannot be empty.");
+      if (section.heading !== undefined && (typeof section.heading !== "string" || !section.heading.trim())) {
+        throw new Error("Settings section heading cannot be empty.");
+      }
       if (section.order !== undefined && !Number.isFinite(section.order)) throw new Error("Settings section order must be finite.");
       if (typeof section.render !== "function") throw new Error("Settings section must have a render function.");
+      if (section.renderHeaderActions !== undefined && typeof section.renderHeaderActions !== "function") {
+        throw new Error("Settings section header actions must be a render function.");
+      }
+      if (section.renderFooter !== undefined && typeof section.renderFooter !== "function") {
+        throw new Error("Settings section footer must be a render function.");
+      }
       if (sections.has(section.id)) throw new Error(`Settings section '${section.id}' is already registered.`);
-      const entry = Object.freeze({id: section.id, group: section.group, title: section.title, order: section.order ?? 0, render: section.render});
+      const entry = Object.freeze({id: section.id, group: section.group, title: section.title, heading: section.heading,
+        order: section.order ?? 0, render: section.render, renderHeaderActions: section.renderHeaderActions,
+        renderFooter: section.renderFooter});
       sections.set(entry.id, entry);
       publish(snapshot.open, snapshot.selectedId);
       return () => {

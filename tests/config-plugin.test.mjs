@@ -10,7 +10,7 @@ const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
 const sourceRoot = resolve(repositoryRoot, "src");
 const sdkRoot = resolve(repositoryRoot, "packages/sdk/src");
 
-function createFixture() {
+function createFixture(invoke) {
   const modules = new Map();
   const values = new Map();
   const reports = [];
@@ -24,6 +24,7 @@ function createFixture() {
       if (localStorageControl.writeError) throw localStorageControl.writeError;
       values.set(key, String(value));
     },
+    removeItem(key) { values.delete(key); },
   };
   const window = {localStorage};
   const fixtureConsole = {
@@ -81,6 +82,7 @@ function createFixture() {
       window,
       localStorage,
       Object,
+      URL,
       Array,
       JSON,
       Promise,
@@ -99,13 +101,17 @@ function createFixture() {
       Date,
       Math,
       queueMicrotask,
-      require(specifier) { return load(resolveImport(path, specifier)); },
+      require(specifier) {
+        if (specifier === "@tauri-apps/api/core") return {isTauri: () => Boolean(invoke), invoke};
+        return load(resolveImport(path, specifier));
+      },
     }, {filename: path});
     return exports;
   }
 
   return {
     values,
+    localStorage,
     reports,
     localStorageControl,
     loadModule(relativePath) { return load(resolve(sourceRoot, relativePath)); },
@@ -504,4 +510,43 @@ test("configuration plugin tolerates corrupt or unreadable startup storage and r
     }
     await plugin.deactivate?.();
   }
+});
+
+test("desktop instances merge different settings and reject a stale edit of the same setting", async () => {
+  const object = objectItem("example.shared");
+  const number = numberItem("example.other");
+  let document = {schemaVersion: 1, revision: 1, overrides: {[object.id]: object.defaultValue}};
+  let rejectedRevisions = 0;
+  const f = createFixture((command, args) => {
+    if (command === "read_app_settings") return {exists: true, document};
+    assert.equal(command, "commit_app_settings");
+    const committed = args.document.revision === document.revision;
+    if (committed) document = structuredClone({...args.document, revision: document.revision + 1});
+    else rejectedRevisions++;
+    return {exists: true, document, committed};
+  });
+  const {createConfigPlugin} = f.loadModule("plugins/config/configPlugin.ts");
+  const {configKey} = f.requireSdk("@lodestory/sdk/config");
+  const first = createConfigPlugin();
+  const second = createConfigPlugin();
+  const {service: a} = await activateConfigPlugin(f, first, configKey);
+  const {service: b} = await activateConfigPlugin(f, second, configKey);
+  for (const config of [a, b]) {
+    config.register(object);
+    config.register(number);
+  }
+  const original = a.getSnapshot(object);
+  const newest = {nested: {value: 7}};
+  await Promise.all([a.set(number, 2), b.set(object, newest)]);
+  assert.equal(rejectedRevisions, 1);
+  assert.deepEqual(document.overrides, {[number.id]: 2, [object.id]: newest});
+
+  let notifications = 0;
+  a.subscribe(object, () => notifications++);
+  await assert.rejects(a.set(object, {nested: {value: 3}}), /重新启动应用/u);
+  await assert.rejects(a.reset(object), /重新启动应用/u);
+  assert.equal(a.getSnapshot(object), original);
+  assert.equal(notifications, 0);
+  assert.deepEqual(document.overrides, {[number.id]: 2, [object.id]: newest});
+  await Promise.all([first.deactivate(), second.deactivate()]);
 });

@@ -280,7 +280,7 @@ test("the config service selects the configured welcome page after every page is
   assert.deepEqual(fixture.appPluginsCalls, [[]], "the app assembles the catalog without runtime configuration arguments");
 });
 
-test("a valid user startup-page override is applied after additional pages register", async () => {
+test("the config plugin reads the settings file before applying the saved startup page", async () => {
   const fixture = createMainFixture({
     configOverrides: {"ui.initialPage": "launch-target"},
     additionalPlugins: ({requireSdk}) => {
@@ -303,6 +303,7 @@ test("a valid user startup-page override is applied after additional pages regis
   const ui = fixture.getService(fixture.requireSdk("@lodestory/sdk/ui").uiKey);
   assert.equal(ui.getSnapshot().current.id, "launch-target");
   assert.equal(fixture.roots.length, 1);
+  assert.deepEqual(fixture.settingsCalls, ["read_app_settings"]);
 });
 
 test("an invalid user startup-page value falls back to the base configuration", async () => {
@@ -313,6 +314,38 @@ test("an invalid user startup-page value falls back to the base configuration", 
   const ui = fixture.getService(fixture.requireSdk("@lodestory/sdk/ui").uiKey);
   assert.equal(ui.getSnapshot().current.id, "welcome");
   assert.ok(fixture.logs.some(entry => entry?.level === "warn" || entry?.level === "error"), "the invalid user override should be reported");
+});
+
+test("desktop startup loads the saved language and theme", async () => {
+  const preference = {mode: "fixed", themeId: "lodestory.builtin.light"};
+  const fixture = createMainFixture({configOverrides: {"theme.preference": preference, "i18n.locale": "en"}});
+  fixture.start();
+  await flushStartup();
+
+  const {i18nKey} = fixture.requireSdk("@lodestory/sdk/i18n");
+  assert.equal(fixture.getService(i18nKey).getSnapshot().locale, "en");
+  assert.equal(fixture.getService(themeKey(fixture)).getSnapshot().theme.id, preference.themeId);
+  assert.equal(fixture.documentRoot.dataset.uiTheme, "light");
+  assert.deepEqual(fixture.settingsCalls, ["read_app_settings"]);
+});
+
+test("desktop startup uses defaults without a settings file and persists the first edit", async () => {
+  const fixture = createMainFixture();
+  const key = "lodestory.config-overrides";
+  const oldOverrides = JSON.stringify({"i18n.locale": "en"});
+  fixture.window.localStorage.setItem(key, oldOverrides);
+  fixture.start();
+  await flushStartup();
+
+  const {i18nKey} = fixture.requireSdk("@lodestory/sdk/i18n");
+  const i18n = fixture.getService(i18nKey);
+  assert.equal(i18n.getSnapshot().locale, "zh-CN");
+  assert.deepEqual(fixture.settingsCalls, ["read_app_settings"]);
+
+  await i18n.setLocale("en");
+  assert.equal(i18n.getSnapshot().locale, "en");
+  assert.deepEqual(fixture.settingsCalls, ["read_app_settings", "read_app_settings", "commit_app_settings"]);
+  assert.equal(fixture.window.localStorage.getItem(key), oldOverrides);
 });
 
 test("an unregistered configured startup page aborts startup and rolls back plugins", async () => {
@@ -348,10 +381,12 @@ test("the entry waits for native theme setup before the plugin catalog renders",
   await flushStartup();
   assert.equal(fixture.nativeCalls.length, 1);
   assert.equal(fixture.rootCalls.length, 0);
+  assert.equal(fixture.logs.includes("window.show"), false);
 
   nativeReady.resolve();
   await flushStartup();
   assert.equal(fixture.rootCalls.length, 1);
+  assert.equal(fixture.logs.includes("window.show"), true);
   assert.equal(fixture.nativeCalls.length, 1);
   assert.equal(fixture.channels.length, 1);
   assert.equal(fixture.mediaListeners.size, 1);
@@ -554,7 +589,11 @@ test("the UI plugin resolves the app root container itself", async () => {
 test("all initial theme contributions are registered before the selected palette and native appearance are applied", async () => {
   const gate = deferred();
   const theme = { schemaVersion: 1, id: "example.initial.paper", name: "Paper", type: "light", colors: { "surface.content": "#EEDDCC" } };
-  const fixture = createMainFixture({ nativeSetGate: gate.promise, themeDefinitions: [theme], preference: { mode: "fixed", themeId: theme.id } });
+  const fixture = createMainFixture({
+    nativeSetGate: gate.promise,
+    themeDefinitions: [theme],
+    configOverrides: {"theme.preference": {mode: "fixed", themeId: theme.id}},
+  });
   fixture.start();
   await flushStartup();
   assert.ok(fixture.lifecycle.includes("activate:test-custom-themes:complete"));

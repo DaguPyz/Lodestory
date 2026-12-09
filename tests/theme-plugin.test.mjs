@@ -122,7 +122,7 @@ test("the dependency graph activates the manager before all theme contributors, 
   const theme = f.createThemePlugin();
   assert.equal(builtin.requires[0], f.themeKey);
   assert.equal(builtin.provides.length, 0);
-  assert.equal(theme.requires.length, 1);
+  assert.deepEqual(Array.from(theme.requires), [f.uiKey, f.configKey]);
   await f.core.mountAll([builtin, theme]);
   assert.equal(f.core.get(f.themeKey).getSnapshot().themes.length, 2);
   await f.prepareUi();
@@ -141,15 +141,18 @@ test("selection, notifications, persistence retry and remount preserve saved int
   service.setPreference(fixed(lightId));
   assert.equal(service.getSnapshot().theme.type, "light");
   assert.equal(notifications, 1);
+  await new Promise(resolve => setImmediate(resolve));
   unsubscribe();
   f.controls.writeError = true;
   service.setPreference(fixed(darkId));
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(notifications, 1);
   assert.equal(service.getSnapshot().persistenceError, true);
   f.controls.writeError = false;
   service.retry();
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(service.getSnapshot().persistenceError, false);
-  assert.deepEqual(JSON.parse(f.values.get("lodestory.theme-preference")), fixed(darkId));
+  assert.deepEqual(JSON.parse(f.values.get("lodestory.config-overrides"))["theme.preference"], fixed(darkId));
   await f.core.unmount("builtin-themes");
   await f.core.unmount("theme");
   assert.equal(f.mediaListeners.size, 0);
@@ -248,10 +251,10 @@ test("settings previews and fallback choices follow registered themes, including
 });
 
 test("default and fallback IDs can name custom themes registered through the ordinary API", async () => {
-  const f = fixture({ saved: "system", system: "light" });
   const dark = definition("example.defaults.ink");
   const light = definition("example.defaults.paper", "light", { "surface.content": "#DDEEFF" });
   const config = { defaultThemeId: light.id, fallbackThemeIds: { dark: dark.id, light: light.id } };
+  const f = fixture({ preference: { mode: "system", lightThemeId: light.id, darkThemeId: dark.id }, system: "light" });
   await f.provideUi();
   await f.core.mount(f.createThemePlugin(config));
   await f.provideThemes([dark, light]);

@@ -90,7 +90,7 @@ test("SDK package exposes ESM root and all public capability entry points", () =
   assert.deepEqual(Object.keys(packageUi).sort(), ["UiNavigationCompleteError", "uiInitialPageConfig", "uiInteractionKey", "uiKey", "uiMotionConfig"]);
   assert.equal(typeof packageUi.UiNavigationCompleteError, "function");
   assert.deepEqual(Object.keys(packageError), ["errorUiKey"]);
-  assert.deepEqual(Object.keys(packageTheme).sort(), ["themeKey"]);
+  assert.deepEqual(Object.keys(packageTheme).sort(), ["themeKey", "themePreferenceConfigId"]);
   assert.deepEqual(Object.keys(packageLayout).sort(), ["layoutExternalCapability", "layoutKey"]);
   assert.deepEqual(Object.keys(packagePluginPackages).sort(), ["pluginHostApiVersion", "pluginPackagesKey"]);
   assert.equal(packagePluginPackages.pluginHostApiVersion, "0.1.0");

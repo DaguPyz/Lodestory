@@ -152,7 +152,7 @@ export const editorPlugin: Plugin = {
 
 所属插件在启动期登记配置项；使用者通过 `requires: [configKey]` 声明服务依赖，并导入同一个配置项声明。跨插件读取应声明对配置所属插件提供的能力的依赖，确保登记方先完成激活。`register` 与 `subscribe` 都返回幂等撤销函数；配置登记撤销不删除已保存值。`getSnapshot` 返回深只读的有效值，值未变时快照引用稳定。`set`、`reset` 都是异步操作：先校验并保存，只有保存成功后才更新快照和通知监听者；失败会拒绝且保留旧值。
 
-有效值优先级为**用户覆盖值 → 应用基础配置 → 声明默认值**。配置项的 `effect: "live" | "restart"` 只描述生效时机；配置服务不替插件应用配置。`live` 项由所属插件订阅并应用；`restart` 项由所属插件在启动时读取。本仓库首版由独立 `config` 插件读取 [`config.json`](../../src/plugins/config/config.json) 作为基础值，并用 `localStorage` 键 `lodestory.config-overrides` 保存用户覆盖。无效用户值会报告并回退到下一层；该存储策略属于应用实现，不是 SDK 协议。现有主题偏好仍由主题插件管理，本次不迁移。
+有效值优先级为**用户覆盖值 → 应用基础配置 → 声明默认值**。配置项的 `effect: "live" | "restart"` 描述生效时机。`live` 项由所属插件订阅并应用，`restart` 项由所属插件在启动时读取。内置 `config` 插件以 [`config.json`](../../src/plugins/config/config.json) 为基础值，桌面端从应用配置目录的 `settings.json` 读取和保存用户覆盖。无效用户值会报告并回退到下一层。主题插件声明 `theme.preference` 并应用外观。
 
 UI 插件声明并导出 `uiInitialPageConfig`（ID 为 `ui.initialPage`，默认值为 `null`，生效方式为 `restart`）。配置插件提供 `welcome` 基础值。UI 在全部页面完成登记后读取它并选择启动页；运行期间 `set` 此项只更新配置，不触发跳页。配置指向未登记页面会使启动失败并回滚插件。
 
@@ -378,7 +378,7 @@ const removeParticipant = context.track(workbench.registerParticipant({
 
 统一字节命令是 `read_project_file`、`create_project_file`、`save_project_file`、`delete_project_file`、`list_project_directory`、`create_project_directory` 和 `rename_project_path`。宿主处理相对路径、符号链接和 expected-bytes 冲突保护，不知道文本或业务格式。documents 自己将正文数据解码为字符串；timeline 自己定义 UTF-8 与 `.lodestory/outline-design/timelines/<uuid>.json` 目录和 JSON 格式。存储契约只提供路径文件操作。
 
-统一字节服务接入不会搬动或转码既有项目文件。旧文档文本读写命令已移除，正文和大纲消费者使用上述统一字节命令；`list_documents` 仅供工程文件树查询。配置与主题偏好仍保存在 `localStorage`，最近项目索引仍保存在应用配置目录；它们不由项目存储迁移。离开项目时，项目存储统一保存已接受的字节缓冲修改；保存失败会阻止离开并保留当前会话。
+统一字节服务接入不会搬动或转码既有项目文件。旧文档文本读写命令已移除，正文和大纲消费者使用上述统一字节命令；`list_documents` 仅供工程文件树查询。应用设置和最近项目索引由各自的应用服务保存。离开项目时，项目存储统一保存已接受的字节缓冲修改；保存失败会阻止离开并保留当前会话。
 
 SDK 还定义两个窄事件，避免文档服务依赖文件树和正文界面：`documentCreateRequested` 携带 `{ sessionId, parentPath? }`，由当前提供新建交互的插件接收并展示自己的对话框；确认后再调用 `workspace.create`。`documentRevealRequested` 携带 `{ sessionId, documentId }`，由正文插件核对当前会话并显示对应文档；工程管理插件也监听它来同步文件树选择。文档插件在成功打开或创建文档、以及保存失败需要定位该文档时发布显示请求。事件监听失败会被报告，但不会撤销已提交的文档数据操作。
 

@@ -71,6 +71,8 @@ export type ThemePreference =
         darkThemeId: string;
     }>;
 
+export const themePreferenceConfigId = "theme.preference";
+
 /**
  * 管理器校验并补齐颜色后生成的不可变主题记录，用于实际绘制或主题预览。
  * 内置与自定义主题使用同一种结果；调用方读取它，不需要自行补色或重复解析默认引用。

@@ -1,10 +1,11 @@
 import type {ConfigItem, ConfigService, ConfigValue, ReadonlyConfig} from "@lodestory/sdk/config";
 
 type Values = Readonly<Record<string, ConfigValue>>;
+type Change = Readonly<{ id: string; value: ConfigValue | undefined; previous: ConfigValue | undefined }>;
 type Options = {
   baseValues: Readonly<Record<string, unknown>>;
   userValues: Readonly<Record<string, unknown>>;
-  persist: (values: Values) => void | Promise<void>;
+  persist: (values: Values, change: Change) => void | Promise<void>;
   report?: (message: string, error?: unknown) => void;
 };
 type Entry = {
@@ -57,7 +58,7 @@ function copyValue(value: unknown, ancestors = new Set<object>()): ConfigValue {
   } finally { ancestors.delete(value); }
 }
 
-function equalValue(left: ConfigValue, right: ConfigValue): boolean {
+export function equalValue(left: ConfigValue | undefined, right: ConfigValue | undefined): boolean {
   if (left === right) return true;
   if (left === null || right === null || typeof left !== "object" || typeof right !== "object") return false;
   if (Array.isArray(left) !== Array.isArray(right)) return false;
@@ -126,11 +127,10 @@ export function createConfigStore(options: Options) {
       const next: Record<string, ConfigValue> = Object.assign(Object.create(null), users);
       if (value === undefined) delete next[entry.id];
       else next[entry.id] = value;
-      await options.persist(Object.freeze(next));
+      await options.persist(Object.freeze(next), {id: entry.id, value, previous: users[entry.id]});
       users = next;
       const current = entries.get(entry.id);
-      // Persistence is keyed by ID. A replacement declaration revalidates saved data
-      // using its own schema, rather than receiving the old entry's typed value.
+      // A replacement declaration revalidates the saved value using its own schema.
       if (current) publish(current, effective(current));
     });
     writes = operation.catch(() => {});

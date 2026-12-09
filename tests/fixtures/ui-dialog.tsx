@@ -11,6 +11,7 @@ import "./ui-dialog.css";
 import { EngineCore } from "../../src/plugin-core";
 import { createBuiltinThemesPlugin } from "../../src/plugins/builtin-themes/builtinThemesPlugin";
 import { createThemePlugin } from "../../src/plugins/theme/themePlugin";
+import { createConfigPlugin } from "../../src/plugins/config/configPlugin";
 import { NewProjectDialog } from "../../src/plugins/welcome/NewProjectDialog";
 import { NewDocumentDialog } from "../../src/plugins/project-management/NewDocumentDialog";
 import { DeleteDocumentDialog } from "../../src/plugins/project-management/DeleteDocumentDialog";
@@ -284,7 +285,7 @@ async function startFixture() {
   });
   try {
     core = new EngineCore();
-    await core.start([uiHarnessPlugin, createThemePlugin(themeConfig), createBuiltinThemesPlugin()]);
+    await core.start([createConfigPlugin(), uiHarnessPlugin, createThemePlugin(themeConfig), createBuiltinThemesPlugin()]);
     if (stopped) return;
     const service = core.get(themeKey);
     const wrapper = wrappers.get("theme");

@@ -21,10 +21,9 @@ export function deferred() {
 
 // Each fixture gets a fresh module graph so EngineCore and themeKey share one identity,
 // while globals and module-level theme state remain isolated from other cases.
-export function fixture({ saved = null, preference, system = "dark", desktop = true, readError = false, nativeSetError = false, nativeSetGate = null, nativeListenerGate = null } = {}) {
-  const storageKey = "lodestory.theme-mode";
-  const values = new Map(saved === null ? [] : [[storageKey, saved]]);
-  if (preference !== undefined) values.set("lodestory.theme-preference", typeof preference === "string" ? preference : JSON.stringify(preference));
+export function fixture({ preference, system = "dark", desktop = true, readError = false, nativeSetError = false, nativeSetGate = null, nativeListenerGate = null } = {}) {
+  const storageKey = "lodestory.config-overrides";
+  const values = new Map(preference === undefined ? [] : [[storageKey, JSON.stringify({"theme.preference": preference})]]);
   const controls = { system, writeError: false, readError, nativeSetError, nativeDelay: nativeSetGate, uiDisposeError: false };
   const rootAttributes = new Map();
   const root = {
@@ -54,6 +53,7 @@ export function fixture({ saved = null, preference, system = "dark", desktop = t
       if (controls.writeError) throw new Error("storage unavailable");
       values.set(key, value);
     },
+    removeItem(key) { values.delete(key); },
   };
   const media = {
     get matches() { return controls.system === "light"; },
@@ -157,18 +157,44 @@ export function fixture({ saved = null, preference, system = "dark", desktop = t
   // Runtime imports resolve to this same cached export object, so its core is inspectable too.
   engine.EngineCore = TrackedEngineCore;
   const contract = sdk.requireSdk("@lodestory/sdk/theme");
+  const {configKey} = sdk.requireSdk("@lodestory/sdk/config");
   const uiContract = sdk.requireSdk("@lodestory/sdk/ui");
-  const themeStore = load(resolve(sourceRoot, "plugins/theme/themeStore.ts"));
-  const builtin = load(resolve(sourceRoot, "plugins/builtin-themes/builtinThemesPlugin.ts"));
   const config = JSON.parse(readFileSync(resolve(sourceRoot, "plugins/theme/theme-config.json"), "utf8"));
+  const {readBrowserSettings} = load(resolve(sourceRoot, "platform/appSettings.ts"));
+  let savedOverrides = {};
+  try {
+    savedOverrides = readBrowserSettings(storage);
+  } catch { /* Use defaults if storage is unavailable. */ }
+  const {createConfigStore} = load(resolve(sourceRoot, "plugins/config/configStore.ts"));
+  const preferences = createConfigStore({
+    baseValues: {}, userValues: savedOverrides,
+    persist(next) { storage.setItem(storageKey, JSON.stringify(next)); },
+  });
+  const themeStore = load(resolve(sourceRoot, "plugins/theme/themeStore.ts"));
+  const {isThemePreference} = load(resolve(sourceRoot, "plugins/theme/themeManager.ts"));
+  const builtin = load(resolve(sourceRoot, "plugins/builtin-themes/builtinThemesPlugin.ts"));
   const originalCreateThemeStore = themeStore.createThemeStore;
   let currentStore;
-  themeStore.createThemeStore = defaults => {
-    const store = originalCreateThemeStore(defaults);
+  let preferenceItem;
+  themeStore.createThemeStore = (defaults, persistence) => {
+    if (!persistence) {
+      const item = {
+        id: contract.themePreferenceConfigId, defaultValue: {mode: "fixed", themeId: defaults.defaultThemeId},
+        validate: isThemePreference, effect: "live",
+      };
+      preferenceItem = item;
+      preferences.service.register(item);
+      persistence = {
+        get: () => preferences.service.getSnapshot(item),
+        set: value => preferences.service.set(item, value),
+        subscribe: listener => preferences.service.subscribe(item, listener),
+      };
+    }
+    const store = originalCreateThemeStore(defaults, persistence);
     const dispose = store.dispose;
     store.dispose = () => {
       uiLifecycle.push("stop-theme-sync");
-      dispose();
+      return dispose();
     };
     currentStore = store;
     return store;
@@ -193,8 +219,8 @@ export function fixture({ saved = null, preference, system = "dark", desktop = t
       mediaListeners.forEach(listener => listener());
       nativeListeners.forEach(listener => listener({ payload: type }));
     },
-    storageEvent(value, storageArea = storage) {
-      windowListeners.get("storage")?.forEach(listener => listener({ key: "lodestory.theme-preference", newValue: value, storageArea }));
+    setConfigPreference(value) {
+      return value === undefined ? preferences.service.reset(preferenceItem) : preferences.service.set(preferenceItem, value);
     },
     core: new TrackedEngineCore(),
     EngineCore: TrackedEngineCore,
@@ -205,6 +231,7 @@ export function fixture({ saved = null, preference, system = "dark", desktop = t
     config,
     createBuiltinThemesPlugin: builtin.createBuiltinThemesPlugin,
     themeKey: contract.themeKey,
+    configKey,
     uiKey: uiContract.uiKey,
     ThemeProvider: themeUi.ThemeProvider,
     useThemeService: themeUi.useThemeService,
@@ -230,6 +257,11 @@ export function fixture({ saved = null, preference, system = "dark", desktop = t
       for (const { wrapper } of uiRegistrations.filter(item => item.active).sort((a, b) => a.wrapper.order - b.wrapper.order)) await wrapper.prepare?.();
     },
     async provideUi() {
+      await this.core.mount({
+        id: "test-config", version: "0.1.0", requires: [], provides: [configKey],
+        activate(context) { context.provide(configKey, preferences.service); },
+        deactivate() { return preferences.dispose(); },
+      });
       await this.core.mount({
         id: "test-ui",
         version: "0.1.0",

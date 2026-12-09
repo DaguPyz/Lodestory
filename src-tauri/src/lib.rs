@@ -1,6 +1,7 @@
 #[cfg(any(not(feature = "desktop-e2e"), test))]
 mod app_config;
 mod app_tasks;
+mod app_settings;
 mod agent_model_access;
 mod asset_tasks;
 mod background_tasks;
@@ -64,10 +65,22 @@ pub fn run() {
                 .map(std::path::PathBuf::from)
                 .unwrap_or(package_root);
             app.manage(plugin_packages::PluginPackages::new(package_root));
+            #[cfg(feature = "desktop-e2e")]
+            let directory = std::env::var_os("LODESTORY_DESKTOP_E2E_DATA")
+                .map(|root| std::path::PathBuf::from(root).join("app-config"))
+                .unwrap_or(directory);
+            app.manage(app_settings::AppSettings::new(directory));
+            let window = app.config().app.windows.iter().find(|window| window.label == "main")
+                .ok_or("缺少主窗口配置。")?;
+            tauri::WebviewWindowBuilder::from_config(app.handle(), window)?
+                .visible(false)
+                .build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             greet,
+            app_settings::read_app_settings,
+            app_settings::commit_app_settings,
             agent_model_access::store_agent_model_credential,
             agent_model_access::remove_agent_model_credential,
             agent_model_access::start_agent_model_test,

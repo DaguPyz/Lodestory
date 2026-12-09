@@ -15,7 +15,7 @@ export function deferred() {
   return { promise, resolve: resolvePromise };
 }
 
-export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSetError = false, missingRoot = false, themeDefinitions = [], omitBuiltinThemes = false, omitNavigationLayout = false, omitWindowShell = false, preference, configBaseValues, configOverrides, configStorageReadError, configStorageWriteError, layoutFactory, navigationLayoutFactory, windowShellFactory, additionalPlugins = [], invokeHandler, moduleMocks = {}, mockWorkbenchToolbar = true, sameRealm = false } = {}) {
+export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSetError = false, missingRoot = false, themeDefinitions = [], omitBuiltinThemes = false, omitNavigationLayout = false, omitWindowShell = false, configBaseValues, configOverrides = {}, configStorageReadError, configStorageWriteError, layoutFactory, navigationLayoutFactory, windowShellFactory, additionalPlugins = [], invokeHandler, moduleMocks = {}, mockWorkbenchToolbar = true, sameRealm = false } = {}) {
   const modules = new Map();
   const sdk = createSdkLoader({ modules });
   const createdCores = [];
@@ -30,14 +30,23 @@ export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSe
   const lifecycle = [];
   const nativeCalls = [];
   const tauriCalls = [];
+  const settingsCalls = [];
   const mediaListeners = new Set();
   const windowListeners = new Map();
   const closeRequestListeners = new Set();
   const nativeListeners = new Set();
   const channels = [];
   const logs = [];
-  const storage = new Map(preference ? [["lodestory.theme-preference", JSON.stringify(preference)]] : []);
-  if (configOverrides !== undefined) storage.set("lodestory.config-overrides", JSON.stringify(configOverrides));
+  const storage = new Map();
+  if (!tauri && Object.keys(configOverrides).length) {
+    storage.set("lodestory.config-overrides", JSON.stringify(configOverrides));
+  }
+  const desktopOverrides = tauri ? configOverrides : {};
+  let desktopSettings = {
+    schemaVersion: 1,
+    revision: Object.keys(desktopOverrides).length ? 1 : 0,
+    overrides: desktopOverrides,
+  };
   const themeApplications = [];
   const rootElement = { children: [], textContent: "", innerHTML: "", append(child) { this.children.push(child); } };
   rootElement.replaceChildren = (...children) => { rootElement.children = children; };
@@ -91,6 +100,7 @@ export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSe
         if (key === "lodestory.config-overrides" && configStorageWriteError) throw configStorageWriteError;
         storage.set(key, value);
       },
+      removeItem(key) { storage.delete(key); },
     },
     matchMedia() {
       return {
@@ -114,6 +124,7 @@ export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSe
   };
   const appWindow = {
     async destroy() { logs.push("window.destroy"); if (faults.destroyError) throw faults.destroyError; },
+    async show() { logs.push("window.show"); },
     async setTheme(mode) {
       nativeCalls.push(mode);
       if (nativeSetGate) await nativeSetGate;
@@ -419,6 +430,14 @@ export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSe
         if (specifier === "@tauri-apps/api/core") return {
           isTauri: () => tauri,
           async invoke(command, args, options) {
+            if (command === "read_app_settings" || command === "commit_app_settings") {
+              settingsCalls.push(command);
+            }
+            if (command === "read_app_settings") return {exists: desktopSettings.revision > 0, document: desktopSettings};
+            if (command === "commit_app_settings") {
+              desktopSettings = {...args.document, revision: desktopSettings.revision + 1};
+              return {committed: true, exists: true, document: desktopSettings};
+            }
             tauriCalls.push({ command, args, ...(options === undefined ? {} : {options}) });
             if (command === "run_background_task") {
               if (args.name !== "asset-management/validate-and-encode-group") throw new Error("Unknown background task");
@@ -437,6 +456,7 @@ export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSe
             throw new Error(`Unexpected Tauri command '${command}'.`);
           },
         };
+        if (specifier === "@tauri-apps/api/event") return {listen: async () => () => {}};
         if (specifier === "react-dom") return ReactDOM;
         if (specifier === "@tauri-apps/api/window") return { getCurrentWindow: () => appWindow };
         return load(resolveLocal(path, specifier));
@@ -490,8 +510,8 @@ export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSe
           if (activationError) throw activationError;
         };
         const deactivate = plugin.deactivate;
-        plugin.deactivate = () => {
-          deactivate?.();
+        plugin.deactivate = async () => {
+          await deactivate?.();
           if (cleanupError) throw cleanupError;
         };
         return plugin;
@@ -573,6 +593,7 @@ export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSe
     body,
     nativeCalls,
     tauriCalls,
+    settingsCalls,
     themeApplications,
     channels,
     mediaListeners,

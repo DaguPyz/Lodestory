@@ -8,7 +8,7 @@
     "appDirectoriesOverride": { "config": "$CONFIG/Lodestory-desktop-e2e" },
     "withGlobalTauri": true,
     "windows": [
-      { "title": "Lodestory", "width": 1440, "height": 900, "minWidth": 960, "minHeight": 640, "theme": "Dark", "incognito": true }
+      { "label": "main", "create": false, "title": "Lodestory", "width": 1440, "height": 900, "minWidth": 960, "minHeight": 640, "theme": "Dark", "incognito": true }
     ],
     "security": {
       "capabilities": [

@@ -4,20 +4,25 @@ import type { ResolvedTheme, ThemeConfig, ThemePreference, ThemeType } from "@lo
 import { isThemeType } from "./resolveTheme";
 import { createThemeManager, isThemePreference } from "./themeManager";
 
-export const THEME_STORAGE_KEY = "lodestory.theme-preference";
-const LEGACY_STORAGE_KEY = "lodestory.theme-mode";
-const CHANNEL_NAME = "lodestory.appearance";
+const CHANNEL_NAME = "lodestory.appearance.settings";
 // 跨插件重挂载仍串行调用同一个原生窗口，避免旧请求晚完成后覆盖新外观。
 let nativeQueue: Promise<void> = Promise.resolve();
 
-/** 每次插件激活创建独立状态；只接收选择配置，配色全部通过 registerTheme 登记。 */
-export function createThemeStore(config: ThemeConfig) {
-  const fallbackThemeIds = Object.freeze({ ...config.fallbackThemeIds });
+type PreferencePersistence = Readonly<{
+  get(): ThemePreference;
+  set(preference: ThemePreference): Promise<void>;
+  subscribe(listener: () => void): () => void;
+}>;
+
+/** 每次插件激活创建独立状态；配色全部通过 registerTheme 登记。 */
+export function createThemeStore(config: ThemeConfig, persistence: PreferencePersistence) {
   let stopSync: (() => void) | undefined;
   const defaultPreference: ThemePreference = { mode: "fixed", themeId: config.defaultThemeId };
   let channel: BroadcastChannel | null = null;
   let syncGeneration = 0;
   let syncing = false;
+  let disposed = false;
+  let saving: Promise<void> | undefined;
 
   function readSystemTheme(): ThemeType {
     try {
@@ -27,30 +32,7 @@ export function createThemeStore(config: ThemeConfig) {
     }
   }
 
-  const manager = createThemeManager(config, defaultPreference, readSystemTheme());
-  function parsePreference(saved: string | null): ThemePreference {
-    try {
-      const value: unknown = JSON.parse(saved ?? "null");
-      if (isThemePreference(value)) {
-        manager.checkPreference(value, false);
-        return value;
-      }
-    } catch { /* Ignore invalid preferences without preventing startup. */ }
-    return defaultPreference;
-  }
-  function readPreference(): ThemePreference {
-    try {
-      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-      if (saved !== null) return parsePreference(saved);
-      // Migrate the old selection in memory; the next successful save writes the new format.
-      const legacy = window.localStorage.getItem(LEGACY_STORAGE_KEY);
-      if (legacy === "dark") return { mode: "fixed", themeId: fallbackThemeIds.dark };
-      if (legacy === "light") return { mode: "fixed", themeId: fallbackThemeIds.light };
-      if (legacy === "system") return { mode: "system", lightThemeId: fallbackThemeIds.light, darkThemeId: fallbackThemeIds.dark };
-    } catch { /* Storage is optional; the session can still switch themes. */ }
-    return defaultPreference;
-  }
-  manager.setPreference(readPreference());
+  const manager = createThemeManager(config, persistence.get(), readSystemTheme());
 
   function applyDocumentTheme(theme: ResolvedTheme | null) {
     const root = document.documentElement;
@@ -120,16 +102,17 @@ export function createThemeStore(config: ThemeConfig) {
     manager.setPreference(preference, { persistenceError });
   }
   function savePreference(preference: ThemePreference) {
-    let persistenceError = false;
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(preference));
-    } catch {
-      persistenceError = true;
-    }
-    receivePreference(preference, persistenceError);
-    try {
-      channel?.postMessage({ preference, persistenceError });
-    } catch { /* Storage events still synchronize successfully saved choices. */ }
+    if (disposed) return;
+    receivePreference(preference);
+    const write = Promise.resolve().then(() => persistence.set(preference)).then(() => false, () => true).then(persistenceError => {
+      if (saving !== write) return;
+      saving = undefined;
+      if (disposed) return;
+      receivePreference(preference, persistenceError);
+      try { channel?.postMessage({preference, persistenceError}); }
+      catch { /* Configuration subscriptions also receive successful saves. */ }
+    });
+    saving = write;
   }
   function setThemePreference(preference: ThemePreference) {
     manager.checkPreference(preference, true);
@@ -147,23 +130,27 @@ export function createThemeStore(config: ThemeConfig) {
   function startThemeSync() {
     if (syncing) return stopSync!;
     // 此时初始贡献已全部登记，才能校验保存的系统槽位及启动配置。
-    try { manager.checkPreference(getThemeSnapshot().preference, false); }
+    try {
+      if (!saving && !getThemeSnapshot().persistenceError) receivePreference(persistence.get());
+      manager.checkPreference(getThemeSnapshot().preference, false);
+    }
     catch { manager.setPreference(defaultPreference); }
     manager.setSystemType(readSystemTheme());
     manager.start();
-    let disposed = false;
+    let stopped = false;
     let removeMediaListener: (() => void) | undefined;
+    let removePreferenceListener: (() => void) | undefined;
     let unlistenNative: (() => void) | undefined;
     let localChannel: BroadcastChannel | null = null;
     syncing = true;
     // 先登记清理函数，平台 API 在初始化中抛错时也能释放已取得的资源。
     stopSync = () => {
-      if (disposed) return;
-      disposed = true;
+      if (stopped) return;
+      stopped = true;
       syncing = false;
       ++syncGeneration;
       removeMediaListener?.();
-      window.removeEventListener("storage", handleStorage);
+      removePreferenceListener?.();
       unlistenNative?.();
       if (localChannel) localChannel.onmessage = null;
       localChannel?.close();
@@ -172,13 +159,6 @@ export function createThemeStore(config: ThemeConfig) {
 
     function handleSystemChange() {
       manager.setSystemType(readSystemTheme());
-    }
-    function handleStorage(event: StorageEvent) {
-      if (event.key !== THEME_STORAGE_KEY && event.key !== null) return;
-      try {
-        if (event.storageArea !== window.localStorage) return;
-      } catch { return; }
-      receivePreference(parsePreference(event.newValue));
     }
     try {
       const media = window.matchMedia("(prefers-color-scheme: light)");
@@ -190,12 +170,16 @@ export function createThemeStore(config: ThemeConfig) {
         removeMediaListener = () => media.removeListener(handleSystemChange);
       }
     } catch { /* A missing system appearance API uses the dark fallback. */ }
-    window.addEventListener("storage", handleStorage);
+    removePreferenceListener = persistence.subscribe(() => {
+      if (saving || getThemeSnapshot().persistenceError) return;
+      try { receivePreference(persistence.get()); }
+      catch { receivePreference(defaultPreference); }
+    });
     try {
       localChannel = new BroadcastChannel(CHANNEL_NAME);
       channel = localChannel;
       localChannel.onmessage = (event: MessageEvent<unknown>) => {
-        if (disposed) return;
+        if (stopped || saving) return;
         const data = event.data;
         if (typeof data !== "object" || data === null) return;
         const message = data as { preference?: unknown; persistenceError?: unknown };
@@ -205,12 +189,12 @@ export function createThemeStore(config: ThemeConfig) {
           receivePreference(message.preference, message.persistenceError === true);
         } catch { /* A malformed preference from another window is ignored. */ }
       };
-    } catch { /* Storage events work without BroadcastChannel. */ }
+    } catch { /* Configuration subscriptions work without BroadcastChannel. */ }
     if (isTauri()) {
       void getCurrentWindow().onThemeChanged(({ payload }) => {
-        if (!disposed && getThemeSnapshot().preference.mode === "system" && isThemeType(payload)) manager.setSystemType(payload);
+        if (!stopped && getThemeSnapshot().preference.mode === "system" && isThemeType(payload)) manager.setSystemType(payload);
       }).then(unlisten => {
-        if (disposed) unlisten();
+        if (stopped) unlisten();
         else unlistenNative = unlisten;
       }).catch(() => { /* The media query remains the system appearance fallback. */ });
     }
@@ -225,11 +209,13 @@ export function createThemeStore(config: ThemeConfig) {
     getThemeSnapshot, subscribeTheme, registerTheme, setThemePreference, retryTheme,
     whenNativeThemeReady, startThemeSync,
     dispose() {
+      disposed = true;
       try {
         stopSync?.();
       } finally {
         unsubscribeDocument();
       }
+      return saving;
     },
   };
 }

@@ -10,6 +10,7 @@ import "./ui-theme.css";
 import { EngineCore } from "../../src/plugin-core";
 import { createBuiltinThemesPlugin } from "../../src/plugins/builtin-themes/builtinThemesPlugin";
 import { createThemePlugin } from "../../src/plugins/theme/themePlugin";
+import { createConfigPlugin } from "../../src/plugins/config/configPlugin";
 
 const themeConfig = {
   defaultThemeId: "lodestory.builtin.dark",
@@ -410,6 +411,7 @@ async function startFixture() {
   try {
     core = new EngineCore();
     await core.start([
+      createConfigPlugin(),
       uiHarnessPlugin,
       createThemePlugin(themeConfig),
       createBuiltinThemesPlugin(),

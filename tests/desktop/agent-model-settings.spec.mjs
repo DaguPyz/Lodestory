@@ -136,7 +136,7 @@ describe("Agent 模型配置", () => {
       await browser.waitUntil(async () => (await $(".agent-model-settings-footer .agent-model-settings-notice").getText())
         .includes("已保存模型配置"));
 
-      const saved = await browser.execute(() => JSON.parse(localStorage.getItem("lodestory.config-overrides"))["agent.modelSettings"]);
+      const saved = await browser.execute(async () => (await window.__TAURI__.core.invoke("read_app_settings")).document.overrides["agent.modelSettings"]);
       const connection = saved.connections.find(item => item.baseUrl === baseUrl);
       reference = connection?.credentialRef;
       assert.match(reference, /^cred_/);

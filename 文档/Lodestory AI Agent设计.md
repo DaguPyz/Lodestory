@@ -49,7 +49,7 @@ AS 提供「添加厂商」。Agent 配置插件管理厂商配置及其下的�
 首版支持 Responses API，与 `lodestory-agent-core` 直接移植的模型客户端一致。接入只提供 Chat Completions 等其他协议的服务时，由
 AC 增加对应的协议适配，AS 再开放该协议选项。 [Codex 模型协议](https://developers.openai.com/codex/config-reference)
 
-厂商配置、型号和默认选择通过 `configKey` 保存为应用级配置。API Key 由桌面端原生层写入系统凭据库，应用配置保存凭据引用，AC
+厂商配置、型号和默认选择通过 `configKey` 保存为应用级配置，桌面端写入应用配置目录的 `settings.json`。API Key 由桌面端原生层写入系统凭据库，应用配置保存凭据引用，AC
 发起请求时按引用取用密钥。保存后，AS 显示密钥的已配置状态。保存失败时保留原生效配置，允许重试。停用时撤回 AS
 入口，取消进行中的连接测试，并保留已保存配置。
 

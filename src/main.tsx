@@ -1,5 +1,5 @@
 import {createAppPlugins} from "./app/appPlugins";
-import {startApplication} from "./app/startApplication";
+import {revealDesktopWindow, startApplication} from "./app/startApplication";
 import {showUiShutdownError, showUiStartupError} from "./plugins/ui";
 
 async function start() {
@@ -8,6 +8,7 @@ async function start() {
     } catch (error) {
         // The core has already rolled back plugins when startup fails.
         showUiStartupError(error);
+        await revealDesktopWindow();
     }
 }
 

@@ -152,11 +152,10 @@ test("selection, notifications, persistence retry and remount preserve saved int
   service.retry();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(service.getSnapshot().persistenceError, false);
-  assert.deepEqual(JSON.parse(f.values.get("lodestory.config-overrides"))["theme.preference"], fixed(darkId));
+  assert.deepEqual(structuredClone(f.savedOverrides["theme.preference"]), fixed(darkId));
   await f.core.unmount("builtin-themes");
   await f.core.unmount("theme");
   assert.equal(f.mediaListeners.size, 0);
-  assert.equal(f.windowListenerCount("storage"), 0);
   assert.equal(f.channels[0].closed, true);
   assert.equal(f.nativeListeners.size, 0);
   plugin.deactivate();

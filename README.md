@@ -49,7 +49,7 @@ Use **Settings → Plugins** in the desktop app to import local ZIP packages and
 
 ## Development and tests
 
-Lodestory uses Tauri 2 on the desktop and React and TypeScript for the frontend. Run `pnpm dev` to start the frontend dev server and watch for changes to the SDK and UI component library. [UI component library (Chinese)](packages/ui/README.md)
+Lodestory uses Tauri 2 on the desktop and React and TypeScript for the frontend. Run `pnpm dev:desktop` to launch the app. Tauri runs `pnpm dev` to start the frontend dev server and watch for changes to the SDK and UI component library. [UI component library (Chinese)](packages/ui/README.md)
 
 ```sh
 pnpm test

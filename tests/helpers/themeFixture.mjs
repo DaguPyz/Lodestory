@@ -21,10 +21,9 @@ export function deferred() {
 
 // Each fixture gets a fresh module graph so EngineCore and themeKey share one identity,
 // while globals and module-level theme state remain isolated from other cases.
-export function fixture({ preference, system = "dark", desktop = true, readError = false, nativeSetError = false, nativeSetGate = null, nativeListenerGate = null } = {}) {
-  const storageKey = "lodestory.config-overrides";
-  const values = new Map(preference === undefined ? [] : [[storageKey, JSON.stringify({"theme.preference": preference})]]);
-  const controls = { system, writeError: false, readError, nativeSetError, nativeDelay: nativeSetGate, uiDisposeError: false };
+export function fixture({ preference, system = "dark", desktop = true, nativeSetError = false, nativeSetGate = null, nativeListenerGate = null } = {}) {
+  let savedOverrides = preference === undefined ? {} : {"theme.preference": preference};
+  const controls = { system, writeError: false, nativeSetError, nativeDelay: nativeSetGate, uiDisposeError: false };
   const rootAttributes = new Map();
   const root = {
     dataset: {},
@@ -36,7 +35,6 @@ export function fixture({ preference, system = "dark", desktop = true, readError
       removeProperty(name) { delete this[name]; },
     },
   };
-  const windowListeners = new Map();
   const mediaListeners = new Set();
   const nativeListeners = new Set();
   const channels = [];
@@ -47,27 +45,13 @@ export function fixture({ preference, system = "dark", desktop = true, readError
   let nativeTheme = system;
   let unlistenCalls = 0;
 
-  const storage = {
-    getItem(key) { if (controls.readError) throw new Error("storage unavailable"); return values.get(key) ?? null; },
-    setItem(key, value) {
-      if (controls.writeError) throw new Error("storage unavailable");
-      values.set(key, value);
-    },
-    removeItem(key) { values.delete(key); },
-  };
   const media = {
     get matches() { return controls.system === "light"; },
     addEventListener(_name, listener) { mediaListeners.add(listener); },
     removeEventListener(_name, listener) { mediaListeners.delete(listener); },
   };
   const window = {
-    localStorage: storage,
     matchMedia() { return media; },
-    addEventListener(name, listener) {
-      if (!windowListeners.has(name)) windowListeners.set(name, new Set());
-      windowListeners.get(name).add(listener);
-    },
-    removeEventListener(name, listener) { windowListeners.get(name)?.delete(listener); },
   };
   const appWindow = {
     async setTheme(mode) {
@@ -160,15 +144,13 @@ export function fixture({ preference, system = "dark", desktop = true, readError
   const {configKey} = sdk.requireSdk("@lodestory/sdk/config");
   const uiContract = sdk.requireSdk("@lodestory/sdk/ui");
   const config = JSON.parse(readFileSync(resolve(sourceRoot, "plugins/theme/theme-config.json"), "utf8"));
-  const {createBrowserConfigPersistence} = load(resolve(sourceRoot, "plugins/config/configPersistence.ts"));
-  let savedOverrides = {};
-  try {
-    savedOverrides = createBrowserConfigPersistence().read();
-  } catch { /* Use defaults if storage is unavailable. */ }
   const {createConfigStore} = load(resolve(sourceRoot, "plugins/config/configStore.ts"));
   const preferences = createConfigStore({
     baseValues: {}, userValues: savedOverrides,
-    persist(next) { storage.setItem(storageKey, JSON.stringify(next)); },
+    persist(next) {
+      if (controls.writeError) throw new Error("Settings unavailable");
+      savedOverrides = next;
+    },
   });
   const themeStore = load(resolve(sourceRoot, "plugins/theme/themeStore.ts"));
   const {isThemePreference} = load(resolve(sourceRoot, "plugins/theme/themeManager.ts"));
@@ -236,7 +218,7 @@ export function fixture({ preference, system = "dark", desktop = true, readError
     ThemeProvider: themeUi.ThemeProvider,
     useThemeService: themeUi.useThemeService,
     controls,
-    values,
+    get savedOverrides() { return savedOverrides; },
     channels,
     mediaListeners,
     nativeListeners,
@@ -295,6 +277,5 @@ export function fixture({ preference, system = "dark", desktop = true, readError
     sdkImports: sdk.imports,
     sdkEvaluatedModules: sdk.evaluatedModules,
     get unlistenCalls() { return unlistenCalls; },
-    windowListenerCount(name) { return windowListeners.get(name)?.size ?? 0; },
   };
 }

@@ -20,7 +20,6 @@
     "build:installers": "node scripts/build-installers.mjs",
     "test": "pnpm run build:packages && node --test tests/*.test.mjs",
     "test:desktop": "node scripts/test-desktop.mjs",
-    "preview": "vite preview",
     "tauri": "tauri"
   },
   "dependencies": {

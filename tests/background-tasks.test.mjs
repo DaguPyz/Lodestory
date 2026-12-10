@@ -13,11 +13,14 @@ test("desktop task requests use the registered Rust command and return its bytes
   assert.ok(fixture.tauriCalls.some(call => call.command === "run_background_task"));
 });
 
-test("browser task fallback can be removed and unknown tasks fail", async () => {
+test("a standalone task fallback can be withdrawn", async t => {
   const fixture = createMainFixture({tauri: false});
-  fixture.start();
-  await flushStartup();
-  const tasks = fixture.getService(fixture.requireSdk("@lodestory/sdk/background-tasks").backgroundTasksKey);
+  const {createAppRuntime} = fixture.loadModule("app/createAppRuntime.ts");
+  const {createTauriInvokePlugin} = fixture.loadModule("plugins/tauri-invoke/tauriInvokePlugin.ts");
+  const {createBackgroundTasksPlugin} = fixture.loadModule("plugins/background-tasks/backgroundTasksPlugin.ts");
+  const runtime = await createAppRuntime([createTauriInvokePlugin(), createBackgroundTasksPlugin()]);
+  t.after(() => runtime.stop());
+  const tasks = runtime.get(fixture.requireSdk("@lodestory/sdk/background-tasks").backgroundTasksKey);
   const remove = tasks.registerFallback("test/task", () => new Uint8Array([1, 2]));
   assert.deepEqual(Array.from(await tasks.execute("test/task", {})), [1, 2]);
   remove();

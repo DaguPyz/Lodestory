@@ -198,7 +198,6 @@ test("SDK subpaths share one key module and need no host imports or runtime APIs
     globals: {
       window: hostApi,
       document: hostApi,
-      localStorage: hostApi,
       __TAURI__: hostApi,
     },
   });

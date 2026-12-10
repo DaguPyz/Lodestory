@@ -331,9 +331,6 @@ test("desktop startup loads the saved language and theme", async () => {
 
 test("desktop startup uses defaults without a settings file and persists the first edit", async () => {
   const fixture = createMainFixture();
-  const key = "lodestory.config-overrides";
-  const oldOverrides = JSON.stringify({"i18n.locale": "en"});
-  fixture.window.localStorage.setItem(key, oldOverrides);
   fixture.start();
   await flushStartup();
 
@@ -345,7 +342,6 @@ test("desktop startup uses defaults without a settings file and persists the fir
   await i18n.setLocale("en");
   assert.equal(i18n.getSnapshot().locale, "en");
   assert.deepEqual(fixture.settingsCalls, ["read_app_settings", "read_app_settings", "commit_app_settings"]);
-  assert.equal(fixture.window.localStorage.getItem(key), oldOverrides);
 });
 
 test("an unregistered configured startup page aborts startup and rolls back plugins", async () => {
@@ -393,24 +389,21 @@ test("the entry waits for native theme setup before the plugin catalog renders",
   assert.equal(renderedTree(fixture).type, fixture.React.StrictMode);
 });
 
-test("browser startup remains asynchronous and retains shortcut, menu, and theme UI wrappers", async () => {
+test("startup without Tauri shows the desktop requirement before activating any plugins", async () => {
   const fixture = createMainFixture({ tauri: false });
 
   fixture.start();
-  assert.equal(fixture.rootCalls.length, 0);
   await flushStartup();
 
-  assert.equal(fixture.rootCalls.length, 1);
-  assert.equal(fixture.nativeCalls.length, 0);
-  const tree = renderedTree(fixture);
-  assert.equal(tree.type, fixture.React.StrictMode);
-  assert.equal(tree.props.children.type, fixture.components.ErrorBoundary);
-  const interactionProvider = tree.props.children.props.children;
-  assert.equal(interactionProvider.type.name, "InteractionProvider");
-  const shortcuts = interactionProvider.props.children;
-  assert.equal(shortcuts.type.name, "ShortcutListener");
-  assert.equal(shortcuts.props.children.type, fixture.components.ContextMenuProvider);
-  assert.equal(shortcuts.props.children.props.children.type, fixture.components.ThemeProvider);
+  assert.deepEqual(fixture.appPluginsCalls, []);
+  assert.equal(fixture.createdCores.length, 0);
+  assert.equal(fixture.rootCalls.length, 0);
+  assert.deepEqual(fixture.settingsCalls, []);
+  assert.equal(fixture.rootElement.children.length, 1);
+  const page = fixture.rootElement.children[0];
+  assert.equal(page.attributes.role, "alert");
+  assert.equal(page.children[1].textContent, "请通过 Lodestory 桌面应用打开。");
+  assert.equal(page.children.length, 2);
 });
 
 test("theme startup errors remain recoverable and the app still renders", async () => {

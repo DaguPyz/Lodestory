@@ -4,6 +4,7 @@ import {StartupError} from "../../plugin-core";
 export function showUiStartupError(
     error: unknown,
     container: Element | DocumentFragment | null = document.getElementById("root"),
+    {description = "无法进入工作空间，请重新加载应用。", allowReload = true}: {description?: string; allowReload?: boolean} = {},
 ): void {
     const startupError = error instanceof StartupError ? error.startupError : error;
     const cleanupErrors = error instanceof StartupError ? [error.cleanupError] : [];
@@ -15,13 +16,16 @@ export function showUiStartupError(
     page.setAttribute("role", "alert");
     const heading = document.createElement("h1");
     heading.textContent = "应用启动失败";
-    const description = document.createElement("p");
-    description.textContent = "无法进入工作空间，请重新加载应用。";
-    const reload = document.createElement("button");
-    reload.type = "button";
-    reload.textContent = "重新加载";
-    reload.addEventListener("click", () => window.location.reload());
-    page.append(heading, description, reload);
+    const message = document.createElement("p");
+    message.textContent = description;
+    page.append(heading, message);
+    if (allowReload) {
+        const reload = document.createElement("button");
+        reload.type = "button";
+        reload.textContent = "重新加载";
+        reload.addEventListener("click", () => window.location.reload());
+        page.append(reload);
+    }
     container.replaceChildren(page);
 
 }

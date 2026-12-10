@@ -31,19 +31,11 @@ function replacementProvider(sdk, View) {
   };
 }
 
-test("the actual shell shows the default browser titlebar and honors the hide option", async () => {
+test("the standalone shell shows the default titlebar and honors the hide option", () => {
   const fixture = createMainFixture({tauri: false});
-  fixture.start();
-  await flushStartup();
+  const {PageShell} = fixture.loadModule("plugins/window-shell/PageShell.tsx");
 
-  const {windowShellKey} = fixture.requireSdk("@lodestory/sdk/window-shell");
-  const service = fixture.getService(windowShellKey);
-  const view = service.View;
-  assert.strictEqual(view, fixture.components.PageShell, "the provider exposes the real PageShell component");
-  assert.strictEqual(fixture.getService(windowShellKey).View, view, "the component identity stays stable across lookups");
-  assert.ok(Object.isFrozen(service));
-
-  const browserShell = view({children: "welcome content"});
+  const browserShell = PageShell({children: "welcome content"});
   assert.equal(browserShell.type, "div");
   assert.equal(browserShell.props.className, "app-shell");
   const titlebar = findElement(browserShell, element => element.type === "header" && element.props.className === "window-titlebar");
@@ -51,9 +43,8 @@ test("the actual shell shows the default browser titlebar and honors the hide op
   assert.equal(titlebar.props.children, "Lodestory");
   assert.equal(findElement(browserShell, element => element === "welcome content"), "welcome content");
 
-  const hiddenTitlebarShell = view({children: "editor content", showBrowserTitlebar: false});
+  const hiddenTitlebarShell = PageShell({children: "editor content", showBrowserTitlebar: false});
   assert.equal(findElement(hiddenTitlebarShell, element => element.type === "header" && element.props.className === "window-titlebar"), undefined);
-  await fixture.createdCores.at(-1).unmountAll();
 });
 
 test("the actual shell omits the browser titlebar inside Tauri", async () => {
@@ -62,7 +53,11 @@ test("the actual shell omits the browser titlebar inside Tauri", async () => {
   await flushStartup();
 
   const {windowShellKey} = fixture.requireSdk("@lodestory/sdk/window-shell");
-  const shell = fixture.getService(windowShellKey).View({children: "desktop content"});
+  const service = fixture.getService(windowShellKey);
+  assert.strictEqual(service.View, fixture.components.PageShell, "the provider exposes the real PageShell component");
+  assert.strictEqual(fixture.getService(windowShellKey).View, service.View, "the component identity stays stable across lookups");
+  assert.ok(Object.isFrozen(service));
+  const shell = service.View({children: "desktop content"});
   assert.equal(shell.props.className, "app-shell");
   assert.equal(findElement(shell, element => element.type === "header" && element.props.className === "window-titlebar"), undefined);
   await fixture.createdCores.at(-1).unmountAll();

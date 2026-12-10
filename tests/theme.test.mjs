@@ -17,20 +17,8 @@ const plain = value => JSON.parse(JSON.stringify(value));
 test("the startup placeholder uses the bundled default without reading settings", () => {
   const f = fixture();
   const root = { dataset: {}, style: {} };
-  let storageReads = 0;
-  vm.runInNewContext(bootstrap, {
-    document: { documentElement: root },
-    window: {
-      localStorage: {
-        getItem() {
-          storageReads++;
-          return JSON.stringify({[key]: fixed("light")});
-        },
-      },
-    },
-  });
+  vm.runInNewContext(bootstrap, {document: {documentElement: root}});
   const theme = f.api.getThemeSnapshot().theme;
-  assert.equal(storageReads, 0);
   assert.equal(root.dataset.uiTheme, theme.type);
   assert.equal(root.dataset.uiThemeId, theme.id);
   assert.equal(root.style.colorScheme, theme.type);
@@ -45,7 +33,6 @@ test("runtime applies saved IDs, system choice and invalid preferences", () => {
     { preference: systemPreference, system: "light", expected: "light" },
     { preference: systemPreference, system: "dark", expected: "dark" },
     { preference: "unknown", system: "light", expected: "dark" },
-    { preference: fixed("light"), readError: true, expected: "dark" },
     { preference: fixed("light"), desktop: true, expected: "light" },
     { preference: { ...systemPreference, lightThemeId: "lodestory.builtin.dark" }, system: "light", expected: "dark" },
     { preference: { mode: "fixed", themeId: "example.missing.theme" }, expected: "dark" },
@@ -201,7 +188,7 @@ test("save failure preserves the session choice and retry clears the error", asy
   f.api.retryTheme();
   await flush();
   assert.equal(f.api.getThemeSnapshot().persistenceError, false);
-  assert.deepEqual(JSON.parse(f.values.get("lodestory.config-overrides"))[key], fixed("light"));
+  assert.deepEqual(plain(f.savedOverrides[key]), fixed("light"));
   stop();
 });
 

@@ -12,21 +12,7 @@ const sdkRoot = resolve(repositoryRoot, "packages/sdk/src");
 
 function createFixture(invoke) {
   const modules = new Map();
-  const values = new Map();
   const reports = [];
-  const localStorageControl = {readError: null, writeError: null};
-  const localStorage = {
-    getItem(key) {
-      if (localStorageControl.readError) throw localStorageControl.readError;
-      return values.has(key) ? values.get(key) : null;
-    },
-    setItem(key, value) {
-      if (localStorageControl.writeError) throw localStorageControl.writeError;
-      values.set(key, String(value));
-    },
-    removeItem(key) { values.delete(key); },
-  };
-  const window = {localStorage};
   const fixtureConsole = {
     error(...args) { reports.push(args); },
     warn(...args) { reports.push(args); },
@@ -79,8 +65,6 @@ function createFixture(invoke) {
     vm.runInNewContext(compiled, {
       exports,
       console: fixtureConsole,
-      window,
-      localStorage,
       Object,
       URL,
       Array,
@@ -110,10 +94,7 @@ function createFixture(invoke) {
   }
 
   return {
-    values,
-    localStorage,
     reports,
-    localStorageControl,
     loadModule(relativePath) { return load(resolve(sourceRoot, relativePath)); },
     requireSdk(specifier) { return load(resolveImport(resolve(repositoryRoot, "fixture.mjs"), specifier)); },
   };
@@ -458,8 +439,26 @@ async function activateConfigPlugin(f, plugin, configKey) {
   return {service, handlers};
 }
 
+function createSettingsFixture(overrides = {}) {
+  let document = {schemaVersion: 1, revision: Object.keys(overrides).length ? 1 : 0, overrides};
+  let rejectedRevisions = 0;
+  const fixture = createFixture((command, args) => {
+    if (command === "read_app_settings") return {exists: document.revision > 0, document};
+    assert.equal(command, "commit_app_settings");
+    const committed = args.document.revision === document.revision;
+    if (committed) document = structuredClone({...args.document, revision: document.revision + 1});
+    else rejectedRevisions++;
+    return {exists: true, document, committed};
+  });
+  return {
+    ...fixture,
+    get document() { return document; },
+    get rejectedRevisions() { return rejectedRevisions; },
+  };
+}
+
 test("configuration plugin provides the SDK service, loads its base file and persists user overrides", async () => {
-  const f = createFixture();
+  const f = createSettingsFixture();
   const {createConfigPlugin} = f.loadModule("plugins/config/configPlugin.ts");
   const {configKey} = f.requireSdk("@lodestory/sdk/config");
   const plugin = createConfigPlugin();
@@ -479,21 +478,24 @@ test("configuration plugin provides the SDK service, loads its base file and per
   handlers[0].listener();
   assert.throws(() => provided.register({...initialPage, id: "ui.late"}), /sealed|pluginsReady/i);
   await provided.set(initialPage, "settings");
-  assert.deepEqual(JSON.parse(f.values.get("lodestory.config-overrides")), {"ui.initialPage": "settings"});
+  assert.deepEqual(f.document.overrides, {"ui.initialPage": "settings"});
   await provided.reset(initialPage);
   assert.equal(provided.getSnapshot(initialPage), "welcome");
-  const savedOverrides = f.values.get("lodestory.config-overrides");
-  assert.ok(savedOverrides === undefined || !Object.hasOwn(JSON.parse(savedOverrides), initialPage.id));
+  assert.deepEqual(f.document.overrides, {});
   remove();
   await plugin.deactivate?.();
 });
 
-test("configuration plugin tolerates corrupt or unreadable startup storage and rejects failed writes", async () => {
-  for (const scenario of ["corrupt", "read-error", "write-error"]) {
-    const f = createFixture();
-    if (scenario === "corrupt") f.values.set("lodestory.config-overrides", "{");
-    if (scenario === "read-error") f.localStorageControl.readError = new Error("storage unavailable");
-    if (scenario === "write-error") f.localStorageControl.writeError = new Error("quota exceeded");
+test("configuration plugin tolerates corrupt or unreadable settings files and rejects failed saves", async () => {
+  for (const code of ["SETTINGS_INVALID_FORMAT", "SETTINGS_READ_FAILED", "SETTINGS_WRITE_FAILED"]) {
+    const writeFailure = code === "SETTINGS_WRITE_FAILED";
+    const f = createFixture(command => {
+      if (writeFailure && command === "read_app_settings") {
+        return {exists: false, document: {schemaVersion: 1, revision: 0, overrides: {}}};
+      }
+      assert.equal(command, writeFailure ? "commit_app_settings" : "read_app_settings");
+      throw {code, message: "Settings unavailable"};
+    });
     const {createConfigPlugin} = f.loadModule("plugins/config/configPlugin.ts");
     const {configKey} = f.requireSdk("@lodestory/sdk/config");
     const plugin = createConfigPlugin();
@@ -506,12 +508,9 @@ test("configuration plugin tolerates corrupt or unreadable startup storage and r
     };
     service.register(item);
     assert.equal(service.getSnapshot(item), "welcome");
-    if (scenario === "write-error") {
-      await assert.rejects(service.set(item, "settings"), /quota exceeded/);
-      assert.equal(service.getSnapshot(item), "welcome");
-    } else {
-      assert.ok(f.reports.length > 0, "startup storage problem should be reported");
-    }
+    if (!writeFailure) assert.ok(f.reports.length > 0, "the startup read problem should be reported");
+    await assert.rejects(service.set(item, "settings"), {code});
+    assert.equal(service.getSnapshot(item), "welcome");
     await plugin.deactivate?.();
   }
 });
@@ -519,16 +518,7 @@ test("configuration plugin tolerates corrupt or unreadable startup storage and r
 test("desktop instances merge different settings and reject a stale edit of the same setting", async () => {
   const object = objectItem("example.shared");
   const number = numberItem("example.other");
-  let document = {schemaVersion: 1, revision: 1, overrides: {[object.id]: object.defaultValue}};
-  let rejectedRevisions = 0;
-  const f = createFixture((command, args) => {
-    if (command === "read_app_settings") return {exists: true, document};
-    assert.equal(command, "commit_app_settings");
-    const committed = args.document.revision === document.revision;
-    if (committed) document = structuredClone({...args.document, revision: document.revision + 1});
-    else rejectedRevisions++;
-    return {exists: true, document, committed};
-  });
+  const f = createSettingsFixture({[object.id]: object.defaultValue});
   const {createConfigPlugin} = f.loadModule("plugins/config/configPlugin.ts");
   const {configKey} = f.requireSdk("@lodestory/sdk/config");
   const first = createConfigPlugin();
@@ -542,8 +532,8 @@ test("desktop instances merge different settings and reject a stale edit of the 
   const original = a.getSnapshot(object);
   const newest = {nested: {value: 7}};
   await Promise.all([a.set(number, 2), b.set(object, newest)]);
-  assert.equal(rejectedRevisions, 1);
-  assert.deepEqual(document.overrides, {[number.id]: 2, [object.id]: newest});
+  assert.equal(f.rejectedRevisions, 1);
+  assert.deepEqual(f.document.overrides, {[number.id]: 2, [object.id]: newest});
 
   let notifications = 0;
   a.subscribe(object, () => notifications++);
@@ -551,6 +541,6 @@ test("desktop instances merge different settings and reject a stale edit of the 
   await assert.rejects(a.reset(object), /重新启动应用/u);
   assert.equal(a.getSnapshot(object), original);
   assert.equal(notifications, 0);
-  assert.deepEqual(document.overrides, {[number.id]: 2, [object.id]: newest});
+  assert.deepEqual(f.document.overrides, {[number.id]: 2, [object.id]: newest});
   await Promise.all([first.deactivate(), second.deactivate()]);
 });

@@ -88,7 +88,7 @@ test("language writes apply after persistence, can be retried and finish before 
 });
 
 test("built-in catalogs are registered and withdrawn as their plugins are enabled and disabled", async t => {
-  const fixture = createMainFixture({tauri: false, configOverrides: {"i18n.locale": "en"}});
+  const fixture = createMainFixture({configOverrides: {"i18n.locale": "en"}});
   const {createAppPlugins} = fixture.loadModule("app/appPlugins.ts");
   const {createAppRuntime} = fixture.loadModule("app/createAppRuntime.ts");
   const plugins = createAppPlugins();
@@ -122,7 +122,7 @@ test("built-in catalogs are registered and withdrawn as their plugins are enable
 });
 
 test("automatic catalog cleanup follows plugin rollback and withdrawal", async t => {
-  const fixture = createMainFixture({tauri: false, configOverrides: {"i18n.locale": "en"}});
+  const fixture = createMainFixture({configOverrides: {"i18n.locale": "en"}});
   const {createAppRuntime} = fixture.loadModule("app/createAppRuntime.ts");
   const {createConfigPlugin} = fixture.loadModule("plugins/config/configPlugin.ts");
   const {createI18nPlugin} = fixture.loadModule("plugins/i18n/i18nPlugin.ts");

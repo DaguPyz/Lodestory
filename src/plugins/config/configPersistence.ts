@@ -24,28 +24,3 @@ export function createDesktopConfigPersistence(ti: TauriInvokeService) {
     },
   };
 }
-
-const browserSettingsKey = "lodestory.config-overrides";
-
-/** Browser previews still run without access to the desktop configuration directory. */
-export function createBrowserConfigPersistence() {
-  function read(): SettingsOverrides {
-    if (typeof window === "undefined") return {};
-    const raw = window.localStorage.getItem(browserSettingsKey);
-    if (raw === null) return {};
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new TypeError("Saved configuration must be an object.");
-    return parsed;
-  }
-
-  return {
-    read,
-    async update(transform: Transform): Promise<void> {
-      const current = read();
-      const next = transform(current);
-      if (next === current) return;
-      if (typeof window === "undefined") throw new Error("Configuration persistence is unavailable.");
-      window.localStorage.setItem(browserSettingsKey, JSON.stringify(next));
-    },
-  };
-}

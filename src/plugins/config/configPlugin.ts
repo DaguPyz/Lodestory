@@ -1,9 +1,8 @@
 import {tauriInvokeKey} from "@lodestory/sdk/tauri-invoke";
-import {isTauri} from "@tauri-apps/api/core";
 import type {Plugin} from "@lodestory/sdk";
 import {configKey} from "@lodestory/sdk/config";
 import {pluginsReady} from "../../plugin-core";
-import {createBrowserConfigPersistence, createDesktopConfigPersistence, type SettingsOverrides} from "./configPersistence";
+import {createDesktopConfigPersistence, type SettingsOverrides} from "./configPersistence";
 import {createConfigStore, equalValue} from "./configStore";
 import applicationConfig from "./config.json";
 
@@ -13,8 +12,7 @@ export function createConfigPlugin(): Plugin {
     return {
         id: "config", version: "0.1.0", requires: [tauriInvokeKey], provides: [configKey],
         async activate(context) {
-            const desktop = isTauri();
-            const persistence = desktop ? createDesktopConfigPersistence(context.get(tauriInvokeKey)) : createBrowserConfigPersistence();
+            const persistence = createDesktopConfigPersistence(context.get(tauriInvokeKey));
             let saved: SettingsOverrides = {};
             try {
                 saved = await persistence.read();
@@ -28,7 +26,7 @@ export function createConfigPlugin(): Plugin {
                     await persistence.update(savedOverrides => {
                         const current = Object.prototype.hasOwnProperty.call(savedOverrides, id) ? savedOverrides[id] : undefined;
                         if (equalValue(current, value)) return savedOverrides;
-                        if (desktop && !equalValue(current, previous)) throw new Error("该设置已在另一个窗口更改，请重新启动应用后再保存。");
+                        if (!equalValue(current, previous)) throw new Error("该设置已在另一个窗口更改，请重新启动应用后再保存。");
                         const overrides = {...savedOverrides};
                         if (value === undefined) delete overrides[id];
                         else overrides[id] = value;

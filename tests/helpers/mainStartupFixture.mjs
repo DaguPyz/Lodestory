@@ -15,7 +15,7 @@ export function deferred() {
   return { promise, resolve: resolvePromise };
 }
 
-export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSetError = false, missingRoot = false, themeDefinitions = [], omitBuiltinThemes = false, omitNavigationLayout = false, omitWindowShell = false, configBaseValues, configOverrides = {}, configStorageReadError, configStorageWriteError, layoutFactory, navigationLayoutFactory, windowShellFactory, additionalPlugins = [], invokeHandler, moduleMocks = {}, mockWorkbenchToolbar = true, sameRealm = false } = {}) {
+export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSetError = false, missingRoot = false, themeDefinitions = [], omitBuiltinThemes = false, omitNavigationLayout = false, omitWindowShell = false, configBaseValues, configOverrides = {}, layoutFactory, navigationLayoutFactory, windowShellFactory, additionalPlugins = [], invokeHandler, moduleMocks = {}, mockWorkbenchToolbar = true, sameRealm = false } = {}) {
   const modules = new Map();
   const sdk = createSdkLoader({ modules });
   const createdCores = [];
@@ -37,15 +37,10 @@ export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSe
   const nativeListeners = new Set();
   const channels = [];
   const logs = [];
-  const storage = new Map();
-  if (!tauri && Object.keys(configOverrides).length) {
-    storage.set("lodestory.config-overrides", JSON.stringify(configOverrides));
-  }
-  const desktopOverrides = tauri ? configOverrides : {};
   let desktopSettings = {
     schemaVersion: 1,
-    revision: Object.keys(desktopOverrides).length ? 1 : 0,
-    overrides: desktopOverrides,
+    revision: Object.keys(configOverrides).length ? 1 : 0,
+    overrides: configOverrides,
   };
   const themeApplications = [];
   const rootElement = { children: [], textContent: "", innerHTML: "", append(child) { this.children.push(child); } };
@@ -91,17 +86,6 @@ export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSe
     },
   };
   const window = {
-    localStorage: {
-      getItem(key) {
-        if (key === "lodestory.config-overrides" && configStorageReadError) throw configStorageReadError;
-        return storage.get(key) ?? null;
-      },
-      setItem(key, value) {
-        if (key === "lodestory.config-overrides" && configStorageWriteError) throw configStorageWriteError;
-        storage.set(key, value);
-      },
-      removeItem(key) { storage.delete(key); },
-    },
     matchMedia() {
       return {
         matches: false,

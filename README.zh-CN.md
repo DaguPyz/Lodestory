@@ -49,7 +49,7 @@ Lodestory 按「一切皆插件」组织。正文编辑、时间线、资产管�
 
 ## 开发与验证
 
-桌面端使用 Tauri 2，前端使用 React 和 TypeScript。`pnpm dev` 启动前端开发服务并监听 SDK 和 UI 组件库的改动。 [UI 组件库文档](packages/ui/README.md)
+桌面端使用 Tauri 2，前端使用 React 和 TypeScript。运行 `pnpm dev:desktop` 启动应用。Tauri 会运行 `pnpm dev` 启动前端开发服务并监听 SDK 和 UI 组件库的改动。 [UI 组件库文档](packages/ui/README.md)
 
 ```sh
 pnpm test

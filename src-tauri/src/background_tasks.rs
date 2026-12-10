@@ -1,3 +1,4 @@
+use crate::command_error::TauriCommandError;
 use serde_json::Value;
 use std::collections::HashMap;
 use tauri::{ipc::Response, State};
@@ -24,13 +25,21 @@ pub async fn run_background_task(
     state: State<'_, BackgroundTasks>,
     name: String,
     input: Value,
-) -> Result<Response, String> {
-    let task = *state
-        .tasks
-        .get(name.as_str())
-        .ok_or_else(|| format!("后台任务“{name}”未登记。"))?;
+) -> Result<Response, TauriCommandError> {
+    let task = *state.tasks.get(name.as_str()).ok_or_else(|| {
+        TauriCommandError::new(
+            "BACKGROUND_TASK_NOT_REGISTERED",
+            format!("后台任务“{name}”未登记。"),
+        )
+    })?;
     let bytes = tauri::async_runtime::spawn_blocking(move || task(input))
         .await
-        .map_err(|error| format!("后台任务执行失败：{error}"))??;
+        .map_err(|error| {
+            TauriCommandError::new(
+                "BACKGROUND_TASK_FAILED",
+                format!("后台任务执行失败：{error}"),
+            )
+        })?
+        .map_err(|message| TauriCommandError::new("BACKGROUND_TASK_FAILED", message))?;
     Ok(Response::new(bytes))
 }

@@ -57,9 +57,10 @@ test("native compact save uses a lossless binary frame while other compact and l
     return undefined;
   }});
   const api = f.loadModule("plugins/project-storage/storageApi.ts");
-  assert.deepEqual(Array.from((await api.readFile("/book", "text.txt", {preferByteView: true})).bytes), bytes);
-  await api.saveFile("/book", "text.txt", new Uint8Array([1, 0, 255]), new Uint8Array(bytes));
-  await api.deleteFile("/book", "text.txt", new Uint8Array(bytes));
+  const ti = f.createTauriInvoke();
+  assert.deepEqual(Array.from((await api.readFile(ti, "/book", "text.txt", {preferByteView: true})).bytes), bytes);
+  await api.saveFile(ti, "/book", "text.txt", new Uint8Array([1, 0, 255]), new Uint8Array(bytes));
+  await api.deleteFile(ti, "/book", "text.txt", new Uint8Array(bytes));
   assert.equal(calls[1].command, "save_project_file_binary");
   assert.ok(calls[1].args instanceof Uint8Array, "compact save is sent as a raw Uint8Array payload");
   const frame = calls[1].args;
@@ -70,11 +71,11 @@ test("native compact save uses a lossless binary frame while other compact and l
   assert.deepEqual(Array.from(frame.subarray(metadataEnd, metadataEnd + metadata.byteLength)), [1, 0, 255]);
   assert.deepEqual(Array.from(frame.subarray(metadataEnd + metadata.byteLength)), bytes);
   assert.equal(calls[2].command, "delete_project_file_base64");
-  await api.readFile("/book", "text.md");
-  await api.saveFile("/book", "text.md", [1], [0]);
+  await api.readFile(ti, "/book", "text.md");
+  await api.saveFile(ti, "/book", "text.md", [1], [0]);
   assert.equal(calls[3].command, "read_project_file");
   assert.equal(calls[4].command, "save_project_file");
 
   const bad = createMainFixture({invokeHandler() { return {path: "bad.txt", fileName: "bad.txt", bytesBase64: "AA==", byteLength: 2}; }});
-  await assert.rejects(bad.loadModule("plugins/project-storage/storageApi.ts").readFile("/book", "bad.txt", {preferByteView: true}), /长度/);
+  await assert.rejects(bad.loadModule("plugins/project-storage/storageApi.ts").readFile(bad.createTauriInvoke(), "/book", "bad.txt", {preferByteView: true}), /长度/);
 });

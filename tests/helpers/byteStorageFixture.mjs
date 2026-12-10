@@ -9,7 +9,7 @@ export function byteStorageFixture({onInvoke} = {}) {
   const transports = [];
   const key = (project, path = "") => path ? `${project}/${path}` : project;
   const parent = path => path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-  const f = createMainFixture({async invokeHandler(command, args) {
+  async function invokeHandler(command, args) {
     transports.push({command, args});
     if (command === "save_project_file_binary") {
       args = decodeBinarySaveFrame(args);
@@ -107,9 +107,11 @@ export function byteStorageFixture({onInvoke} = {}) {
       return {exists, entries, issues: issues.get(fileKey) ?? []};
     }
     throw new Error(`Unexpected command ${command}`);
-  }});
+  }
+  const f = createMainFixture({invokeHandler});
+  const ti = f.createTauriInvoke();
   return {f, disk, directories, issues, calls, transports, key,
-    files(project = "/book", options) { return f.loadModule("plugins/project-storage/createProjectFiles.ts").createProjectFiles(project, options); },
+    files(project = "/book", options) { return f.loadModule("plugins/project-storage/createProjectFiles.ts").createProjectFiles(ti, project, options); },
   };
 }
 function equal(left, right) { return left.length === right.length && left.every((value, index) => value === right[index]); }

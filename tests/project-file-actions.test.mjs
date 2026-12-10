@@ -56,12 +56,11 @@ async function fixture() {
   vm.runInNewContext(compiled, {exports: module.exports, module, console, require(specifier) {
     if (specifier === "@tauri-apps/api/core") return {isTauri: () => true};
     if (specifier === "./projectFilesApi") return {
-      async listDocuments() { return structuredClone(entries); },
       projectFilesErrorMessage: error => error.message,
     };
     throw new Error(`Unexpected import ${specifier}`);
   }});
-  const model = module.exports.createProjectManagementModel(session, workbench, workspace);
+  const model = module.exports.createProjectManagementModel(session, workbench, workspace, async () => structuredClone(entries));
   await model.refresh();
   return {model, calls, setDelete(handler) { deleteHandler = handler; },
     setError(error) { state = {...state, error}; }};

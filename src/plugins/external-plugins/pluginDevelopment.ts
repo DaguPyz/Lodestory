@@ -1,3 +1,4 @@
+import {getTauriErrorMessage} from "@lodestory/sdk/tauri-invoke";
 import type {DevelopmentPluginStatus, ExternalPluginStatus} from "@lodestory/sdk/external-plugins";
 import type {DevelopmentBuildStatus, DevelopmentPluginBuild, PluginPackagesService} from "@lodestory/sdk/plugin-packages";
 
@@ -24,7 +25,7 @@ type Session = {
   closing: boolean;
 };
 
-function message(error: unknown) {return error instanceof Error ? error.message : String(error);}
+function message(error: unknown) {return getTauriErrorMessage(error) ?? String(error);}
 
 export function createPluginDevelopment(packages: PluginPackagesService, runtime: DevelopmentRuntime,
   enqueue: (work: () => Promise<void>) => Promise<void>, notify: () => void) {

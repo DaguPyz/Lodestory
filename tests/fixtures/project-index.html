@@ -285,12 +285,14 @@
         { id: "66c64727-ddb5-4bd6-b8cc-b029b57bde2c", name: "测试故事", path: "/tmp/lodestory-ui/测试故事", lastOpenedAt: new Date().toISOString(), available: true },
         { id: "afc7f0f5-1dc4-46a1-988c-a9b4ef69c6e1", name: "已移动故事", path: "/tmp/lodestory-ui/旧位置", lastOpenedAt: "2026-09-25T01:41:00Z", available: false },
       ];
+      let holdNextSave = false;
       if (scenario?.startsWith("asset-")) window.__projectFixture = Object.freeze({
         readJson(path) {
           const bytes = projects.get(records[0]?.path)?.files.get(path);
           return bytes ? JSON.parse(new TextDecoder().decode(new Uint8Array(bytes))) : null;
         },
         calls() { return [...(projects.get(records[0]?.path)?.calls ?? [])]; },
+        holdNextSave() { holdNextSave = true; },
       });
       window.isTauri = true;
       mockWindows("main");
@@ -298,6 +300,10 @@
       const projectTreeGate = new Promise(resolve => { releaseProjectTree = resolve; });
       if (scenario === "project-loading-gate") window.__releaseProjectTree = releaseProjectTree;
       mockIPC(async (command, args) => {
+        if (holdNextSave && (command === "save_project_file" || command === "save_project_file_binary")) {
+          holdNextSave = false;
+          await new Promise(resolve => { window.completeTemplateSave = resolve; });
+        }
         if (command === "list_plugin_packages") return scenario === "plugin-preview" ? [
           {id: "com.example.timeline", name: "时间线扩展", version: "0.1.0", status: "pending-load"},
           {id: "com.example.reference-notes", name: "资料笔记", version: "0.1.0", status: "pending-load"},

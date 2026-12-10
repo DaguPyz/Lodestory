@@ -1,6 +1,7 @@
+use crate::command_error::TauriCommandError;
 use reqwest::{header::HeaderValue, StatusCode, Url};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::{
     collections::{HashMap, HashSet},
     future::Future,
@@ -11,8 +12,7 @@ use tauri::{ipc::Channel, State};
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ModelAccessError {
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     Unavailable,
@@ -34,16 +34,12 @@ pub enum ModelAccessError {
     Cancelled,
 }
 
-#[derive(Serialize)]
-#[serde(untagged, rename_all_fields = "camelCase")]
-pub enum ModelRequestError {
+enum ModelRequestError {
     Local(ModelAccessError),
     Provider {
         code: ModelAccessError,
         http_status: u16,
-        #[serde(skip_serializing_if = "Option::is_none")]
         provider_code: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
         provider_message: Option<String>,
     },
 }
@@ -51,6 +47,60 @@ pub enum ModelRequestError {
 impl From<ModelAccessError> for ModelRequestError {
     fn from(error: ModelAccessError) -> Self {
         Self::Local(error)
+    }
+}
+
+impl From<ModelAccessError> for TauriCommandError {
+    fn from(error: ModelAccessError) -> Self {
+        let (code, message) = match error {
+            #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+            ModelAccessError::Unavailable => ("unavailable", "当前环境不支持模型访问。"),
+            ModelAccessError::InvalidAddress => ("invalid-address", "模型服务地址无效。"),
+            ModelAccessError::InvalidKey => ("invalid-key", "模型服务密钥格式无效。"),
+            ModelAccessError::MissingKey => ("missing-key", "找不到模型服务密钥。"),
+            ModelAccessError::CredentialUnavailable => {
+                ("credential-unavailable", "无法访问模型服务凭据。")
+            }
+            ModelAccessError::Authentication => ("authentication", "模型服务身份验证失败。"),
+            ModelAccessError::PermissionDenied => ("permission-denied", "模型服务拒绝了访问。"),
+            ModelAccessError::NotFound => ("not-found", "找不到请求的模型服务资源。"),
+            ModelAccessError::ModelUnavailable => ("model-unavailable", "指定模型当前不可用。"),
+            ModelAccessError::InvalidRequest => ("invalid-request", "模型服务拒绝了请求参数。"),
+            ModelAccessError::RateLimit => ("rate-limit", "模型服务请求过于频繁。"),
+            ModelAccessError::QuotaExceeded => ("quota-exceeded", "模型服务配额已用完。"),
+            ModelAccessError::Network => ("network", "无法连接模型服务。"),
+            ModelAccessError::Timeout => ("timeout", "模型服务响应超时。"),
+            ModelAccessError::InvalidResponse => ("invalid-response", "模型服务返回了无效数据。"),
+            ModelAccessError::ProviderError => ("provider-error", "模型服务请求失败。"),
+            ModelAccessError::Cancelled => ("cancelled", "模型服务请求已取消。"),
+        };
+        Self::new(code, message)
+    }
+}
+
+impl From<ModelRequestError> for TauriCommandError {
+    fn from(error: ModelRequestError) -> Self {
+        match error {
+            ModelRequestError::Local(error) => error.into(),
+            ModelRequestError::Provider {
+                code,
+                http_status,
+                provider_code,
+                provider_message,
+            } => {
+                let mut error = Self::from(code);
+                let mut details =
+                    Map::from_iter([("httpStatus".to_owned(), Value::from(http_status))]);
+                if let Some(provider_code) = provider_code {
+                    details.insert("providerCode".to_owned(), Value::from(provider_code));
+                }
+                if let Some(provider_message) = provider_message {
+                    details.insert("providerMessage".to_owned(), Value::from(provider_message));
+                }
+                error.details = Some(details);
+                error
+            }
+        }
     }
 }
 
@@ -169,7 +219,7 @@ fn delete_credential(_: &str) -> Result<(), ModelAccessError> {
 pub async fn store_agent_model_credential(
     base_url: String,
     api_key: String,
-) -> Result<String, ModelAccessError> {
+) -> Result<String, TauriCommandError> {
     let url = parse_base_url(&base_url)?;
     let api_key = api_key.trim().to_owned();
     authorization(&api_key)?;
@@ -181,13 +231,15 @@ pub async fn store_agent_model_credential(
     })
     .await
     .map_err(|_| ModelAccessError::CredentialUnavailable)?
+    .map_err(Into::into)
 }
 
 #[tauri::command]
-pub async fn remove_agent_model_credential(reference: String) -> Result<(), ModelAccessError> {
+pub async fn remove_agent_model_credential(reference: String) -> Result<(), TauriCommandError> {
     tauri::async_runtime::spawn_blocking(move || delete_credential(&reference))
         .await
         .map_err(|_| ModelAccessError::CredentialUnavailable)?
+        .map_err(Into::into)
 }
 
 async fn request_authorization(
@@ -470,23 +522,24 @@ pub fn start_agent_model_test(
     state: State<'_, Arc<ModelRequests>>,
     id: Uuid,
     input: ModelTest,
-    result: Channel<Option<ModelRequestError>>,
-) -> Result<(), ModelAccessError> {
+    result: Channel<Option<TauriCommandError>>,
+) -> Result<(), TauriCommandError> {
     start_request(
         Arc::clone(state.inner()),
         id,
         test_connection(input),
         move |outcome| {
-            let _ = result.send(outcome.err());
+            let _ = result.send(outcome.err().map(Into::into));
         },
     )
+    .map_err(Into::into)
 }
 
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum ModelListResult {
     Models(Vec<String>),
-    Failure(ModelRequestError),
+    Failure(TauriCommandError),
 }
 
 #[tauri::command]
@@ -495,7 +548,7 @@ pub fn start_agent_model_list(
     id: Uuid,
     input: ModelEndpoint,
     result: Channel<ModelListResult>,
-) -> Result<(), ModelAccessError> {
+) -> Result<(), TauriCommandError> {
     start_request(
         Arc::clone(state.inner()),
         id,
@@ -503,10 +556,11 @@ pub fn start_agent_model_list(
         move |outcome| {
             let _ = result.send(match outcome {
                 Ok(models) => ModelListResult::Models(models),
-                Err(error) => ModelListResult::Failure(error),
+                Err(error) => ModelListResult::Failure(error.into()),
             });
         },
     )
+    .map_err(Into::into)
 }
 
 #[tauri::command]
@@ -515,5 +569,29 @@ pub fn cancel_agent_model_request(state: State<'_, Arc<ModelRequests>>, id: Uuid
         if let Some(cancel) = pending.get_mut(&id).and_then(Option::take) {
             let _ = cancel.send(());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn provider_failures_preserve_metadata_in_command_error_details() {
+        let error = TauriCommandError::from(ModelRequestError::Provider {
+            code: ModelAccessError::RateLimit,
+            http_status: 429,
+            provider_code: Some("rate_limit_exceeded".into()),
+            provider_message: None,
+        });
+        assert_eq!(
+            serde_json::to_value(error).unwrap(),
+            json!({
+                "code": "rate-limit",
+                "message": "模型服务请求过于频繁。",
+                "details": {"httpStatus": 429, "providerCode": "rate_limit_exceeded"},
+            })
+        );
     }
 }

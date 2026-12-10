@@ -1,4 +1,5 @@
 //! Generic child process I/O. Protocol belongs to the loader plugin.
+use crate::command_error::TauriCommandError;
 use std::{
     collections::HashMap,
     io::{BufRead, BufReader, Read, Write},
@@ -107,22 +108,26 @@ fn read_line(process: &Process) -> Result<Option<String>, String> {
 pub async fn native_process_start(
     state: State<'_, Arc<NativeProcesses>>,
     entry: String,
-) -> Result<String, String> {
+) -> Result<String, TauriCommandError> {
     let registry = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || start(&registry, &entry))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| TauriCommandError::new("NATIVE_PROCESS_START_FAILED", e.to_string()))?
+        .map_err(|message| TauriCommandError::new("NATIVE_PROCESS_START_FAILED", message))
 }
 
 #[tauri::command]
 pub async fn native_process_read(
     state: State<'_, Arc<NativeProcesses>>,
     id: String,
-) -> Result<Option<String>, String> {
-    let process = state.get(&id)?;
+) -> Result<Option<String>, TauriCommandError> {
+    let process = state
+        .get(&id)
+        .map_err(|message| TauriCommandError::new("NATIVE_PROCESS_READ_FAILED", message))?;
     tauri::async_runtime::spawn_blocking(move || read_line(&process))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| TauriCommandError::new("NATIVE_PROCESS_READ_FAILED", e.to_string()))?
+        .map_err(|message| TauriCommandError::new("NATIVE_PROCESS_READ_FAILED", message))
 }
 
 #[tauri::command]
@@ -130,11 +135,16 @@ pub async fn native_process_write(
     state: State<'_, Arc<NativeProcesses>>,
     id: String,
     line: String,
-) -> Result<(), String> {
+) -> Result<(), TauriCommandError> {
     if line.contains('\n') || line.len() as u64 > MAX_LINE {
-        return Err("程序输入格式无效或消息过大。".into());
+        return Err(TauriCommandError::new(
+            "NATIVE_PROCESS_INVALID_INPUT",
+            "程序输入格式无效或消息过大。",
+        ));
     }
-    let process = state.get(&id)?;
+    let process = state
+        .get(&id)
+        .map_err(|message| TauriCommandError::new("NATIVE_PROCESS_WRITE_FAILED", message))?;
     tauri::async_runtime::spawn_blocking(move || {
         let mut input = process.input.lock().map_err(|_| "程序输入不可用。")?;
         input
@@ -144,16 +154,19 @@ pub async fn native_process_write(
             .map_err(|e| format!("无法写入程序输入：{e}"))
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| TauriCommandError::new("NATIVE_PROCESS_WRITE_FAILED", e.to_string()))?
+    .map_err(|message| TauriCommandError::new("NATIVE_PROCESS_WRITE_FAILED", message))
 }
 
 #[tauri::command]
 pub async fn native_process_wait(
     state: State<'_, Arc<NativeProcesses>>,
     id: String,
-) -> Result<i32, String> {
+) -> Result<i32, TauriCommandError> {
     let registry = state.inner().clone();
-    let process = registry.get(&id)?;
+    let process = registry
+        .get(&id)
+        .map_err(|message| TauriCommandError::new("NATIVE_PROCESS_WAIT_FAILED", message))?;
     tauri::async_runtime::spawn_blocking(move || loop {
         let status = process
             .child
@@ -168,7 +181,8 @@ pub async fn native_process_wait(
         thread::sleep(Duration::from_millis(50));
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| TauriCommandError::new("NATIVE_PROCESS_WAIT_FAILED", e.to_string()))?
+    .map_err(|message: String| TauriCommandError::new("NATIVE_PROCESS_WAIT_FAILED", message))
 }
 
 /// Clean up a process that failed before initialization completed.
@@ -176,9 +190,11 @@ pub async fn native_process_wait(
 pub async fn native_process_abort_start(
     state: State<'_, Arc<NativeProcesses>>,
     id: String,
-) -> Result<(), String> {
+) -> Result<(), TauriCommandError> {
     let registry = state.inner().clone();
-    let process = registry.get(&id)?;
+    let process = registry
+        .get(&id)
+        .map_err(|message| TauriCommandError::new("NATIVE_PROCESS_ABORT_START_FAILED", message))?;
     tauri::async_runtime::spawn_blocking(move || {
         let mut child = process.child.lock().map_err(|_| "进程状态不可用。")?;
         if child.try_wait().map_err(|e| e.to_string())?.is_none() {
@@ -190,7 +206,8 @@ pub async fn native_process_abort_start(
         registry.remove(&id)
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| TauriCommandError::new("NATIVE_PROCESS_ABORT_START_FAILED", e.to_string()))?
+    .map_err(|message| TauriCommandError::new("NATIVE_PROCESS_ABORT_START_FAILED", message))
 }
 
 #[cfg(test)]

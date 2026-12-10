@@ -12,22 +12,22 @@ const compiled = ts.transpileModule(source, {
 function fixture({ desktop = true, result = [], failure } = {}) {
   const calls = [];
   const exports = {};
+  const ti = {invoke: async (...args) => {
+    calls.push(args);
+    if (failure) throw failure;
+    return result;
+  }};
   vm.runInNewContext(compiled, {
     exports,
     require(name) {
       if (name === "@tauri-apps/api/core") return {
         isTauri: () => desktop,
-        invoke: async (...args) => {
-          calls.push(args);
-          if (failure) throw failure;
-          return result;
-        },
       };
       throw new Error(`Unexpected import: ${name}`);
     },
     Error,
   });
-  return { ...exports, calls };
+  return { ...exports, calls, listDocuments: path => exports.listDocuments(ti, path) };
 }
 
 test("the project files API lists entries through the desktop command for its project", async () => {

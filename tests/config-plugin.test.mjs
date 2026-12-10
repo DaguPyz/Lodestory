@@ -447,7 +447,11 @@ function deferred() {
 async function activateConfigPlugin(f, plugin, configKey) {
   let service;
   const handlers = [];
+  const {createTauriInvokePlugin} = f.loadModule("plugins/tauri-invoke/tauriInvokePlugin.ts");
+  let ti;
+  createTauriInvokePlugin().activate({provide(_key, value) {ti = value;}});
   await plugin.activate({
+    get: () => ti,
     provide(key, value) { if (key === configKey) service = value; },
     on(key, listener) { handlers.push({key, listener}); return () => {}; },
   });
@@ -459,7 +463,7 @@ test("configuration plugin provides the SDK service, loads its base file and per
   const {createConfigPlugin} = f.loadModule("plugins/config/configPlugin.ts");
   const {configKey} = f.requireSdk("@lodestory/sdk/config");
   const plugin = createConfigPlugin();
-  assert.equal(plugin.requires.length, 0);
+  assert.ok(plugin.requires.includes(f.requireSdk("@lodestory/sdk/tauri-invoke").tauriInvokeKey));
   assert.ok(plugin.provides.includes(configKey));
   const {service: provided, handlers} = await activateConfigPlugin(f, plugin, configKey);
 

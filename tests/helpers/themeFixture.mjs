@@ -160,10 +160,10 @@ export function fixture({ preference, system = "dark", desktop = true, readError
   const {configKey} = sdk.requireSdk("@lodestory/sdk/config");
   const uiContract = sdk.requireSdk("@lodestory/sdk/ui");
   const config = JSON.parse(readFileSync(resolve(sourceRoot, "plugins/theme/theme-config.json"), "utf8"));
-  const {readBrowserSettings} = load(resolve(sourceRoot, "platform/appSettings.ts"));
+  const {createBrowserConfigPersistence} = load(resolve(sourceRoot, "plugins/config/configPersistence.ts"));
   let savedOverrides = {};
   try {
-    savedOverrides = readBrowserSettings(storage);
+    savedOverrides = createBrowserConfigPersistence().read();
   } catch { /* Use defaults if storage is unavailable. */ }
   const {createConfigStore} = load(resolve(sourceRoot, "plugins/config/configStore.ts"));
   const preferences = createConfigStore({

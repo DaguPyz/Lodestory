@@ -1,4 +1,5 @@
 //! Generic native library ABI bridge. Business requests belong to loader plugins.
+use crate::command_error::TauriCommandError;
 use libloading::Library;
 use std::{
     collections::HashMap,
@@ -311,47 +312,51 @@ fn request<T>(
 pub async fn native_library_open(
     state: State<'_, Arc<NativeLibraries>>,
     entry: String,
-) -> Result<String, String> {
+) -> Result<String, TauriCommandError> {
     let registry = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || open(&registry, entry))
         .await
-        .map_err(|error| error.to_string())?
+        .map_err(|error| TauriCommandError::new("NATIVE_LIBRARY_OPEN_FAILED", error.to_string()))?
+        .map_err(|message| TauriCommandError::new("NATIVE_LIBRARY_OPEN_FAILED", message))
 }
 #[tauri::command]
 pub async fn native_library_ready(
     state: State<'_, Arc<NativeLibraries>>,
     id: String,
-) -> Result<(), String> {
+) -> Result<(), TauriCommandError> {
     let registry = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || request(&registry, &id, Command::Ready))
         .await
-        .map_err(|error| error.to_string())?
+        .map_err(|error| TauriCommandError::new("NATIVE_LIBRARY_READY_FAILED", error.to_string()))?
+        .map_err(|message| TauriCommandError::new("NATIVE_LIBRARY_READY_FAILED", message))
 }
 #[tauri::command]
 pub async fn native_library_call(
     state: State<'_, Arc<NativeLibraries>>,
     id: String,
     request_data: String,
-) -> Result<String, String> {
+) -> Result<String, TauriCommandError> {
     let registry = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         request(&registry, &id, |reply| Command::Call(request_data, reply))
     })
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(|error| TauriCommandError::new("NATIVE_LIBRARY_CALL_FAILED", error.to_string()))?
+    .map_err(|message| TauriCommandError::new("NATIVE_LIBRARY_CALL_FAILED", message))
 }
 #[tauri::command]
 pub async fn native_library_close(
     state: State<'_, Arc<NativeLibraries>>,
     id: String,
-) -> Result<(), String> {
+) -> Result<(), TauriCommandError> {
     let registry = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         request(&registry, &id, Command::Close)?;
         registry.remove(&id)
     })
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(|error| TauriCommandError::new("NATIVE_LIBRARY_CLOSE_FAILED", error.to_string()))?
+    .map_err(|message| TauriCommandError::new("NATIVE_LIBRARY_CLOSE_FAILED", message))
 }
 
 #[cfg(test)]

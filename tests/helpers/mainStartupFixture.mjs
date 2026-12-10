@@ -573,6 +573,12 @@ export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSe
 
   return {
     start,
+    createTauriInvoke() {
+      const {createTauriInvokePlugin} = load(resolve(sourceRoot, "plugins/tauri-invoke/tauriInvokePlugin.ts"));
+      let service;
+      createTauriInvokePlugin().activate({provide(_key, value) {service = value;}});
+      return service;
+    },
     loadModule(relativePath) { return load(resolve(sourceRoot, relativePath)); },
     requireSdk(specifier) { return sdk.requireSdk(specifier); },
     sdkImports: sdk.imports,

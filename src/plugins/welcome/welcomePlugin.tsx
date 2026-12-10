@@ -1,3 +1,4 @@
+import {tauriInvokeKey} from "@lodestory/sdk/tauri-invoke";
 import type {Plugin} from "@lodestory/sdk";
 import {Icon} from "@lodestory/ui";
 import {navigationLayoutKey} from "@lodestory/sdk/navigation-layout";
@@ -15,7 +16,7 @@ export function createWelcomePlugin(): Plugin {
     return {
         id: "welcome",
         version: "0.1.0",
-        requires: [navigationLayoutKey, themeKey, errorUiKey, workbenchKey, i18nKey],
+        requires: [navigationLayoutKey, themeKey, errorUiKey, workbenchKey, i18nKey, tauriInvokeKey],
         provides: [],
 
         activate(context) {
@@ -23,11 +24,13 @@ export function createWelcomePlugin(): Plugin {
             const workbench = context.get(workbenchKey);
             const {ErrorBoundary} = context.get(errorUiKey);
             const i18n = context.get(i18nKey);
+            const ti = context.get(tauriInvokeKey);
             removePage = context.track(navigation.registerPage({
                 id: appPages.welcome,
                 navigation: {label: "作品", icon: <Icon name="folder" />, group: "primary", order: 0},
                 render: ({active}) => <ErrorBoundary><WelcomePage
                     active={active}
+                    ti={ti}
                     i18n={i18n}
                     onOpenProject={(project) => workbench.openProject(project)}
                 /></ErrorBoundary>,

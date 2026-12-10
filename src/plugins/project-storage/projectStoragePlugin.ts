@@ -1,3 +1,4 @@
+import {tauriInvokeKey} from "@lodestory/sdk/tauri-invoke";
 import type {Plugin} from "@lodestory/sdk";
 import {projectStorageKey, type ProjectStorageService} from "@lodestory/sdk/project-storage";
 import {workbenchKey} from "@lodestory/sdk/workbench";
@@ -15,9 +16,10 @@ type StorageSession = {
 export function createProjectStoragePlugin(): Plugin {
     let cleanup: (() => Promise<void>) | undefined;
     return {
-        id: "project-storage", version: "0.1.0", requires: [workbenchKey], provides: [projectStorageKey],
+        id: "project-storage", version: "0.1.0", requires: [workbenchKey, tauriInvokeKey], provides: [projectStorageKey],
         activate(context) {
             const workbench = context.get(workbenchKey);
+            const ti = context.get(tauriInvokeKey);
             const sessions = new Map<string, StorageSession>();
             let alive = true;
 
@@ -59,7 +61,7 @@ export function createProjectStoragePlugin(): Plugin {
                 start(session) {
                     if (!alive || sessions.has(session.id)) throw new Error(`Project storage session '${session.id}' cannot be started.`);
                     let managed!: StorageSession;
-                    const files = createProjectFiles(session.project.path, {
+                    const files = createProjectFiles(ti, session.project.path, {
                         canMutate: () => canMutate(session.id, managed), canLoad: () => canLoad(session.id, managed),
                     });
                     managed = {files, staged: true, leaving: false, disposed: false};

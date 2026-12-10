@@ -14,6 +14,7 @@ const publicEntries = {
   "@lodestory/sdk/asset-catalog": ["asset-catalog.ts"],
   "@lodestory/sdk/asset-editor": ["asset-editor.ts"],
   "@lodestory/sdk/asset-relations": ["asset-relations.ts"],
+  "@lodestory/sdk/tauri-invoke": ["tauri-invoke.ts"],
   "@lodestory/sdk/config": ["config.ts"],
   "@lodestory/sdk/agent-models": ["agent-models.ts"],
   "@lodestory/sdk/i18n": ["i18n.ts"],

@@ -1,3 +1,4 @@
+import {createTauriInvokePlugin} from "../../src/plugins/tauri-invoke/tauriInvokePlugin";
 import { createElement, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import type { Plugin } from "@lodestory/sdk";
@@ -285,7 +286,7 @@ async function startFixture() {
   });
   try {
     core = new EngineCore();
-    await core.start([createConfigPlugin(), uiHarnessPlugin, createThemePlugin(themeConfig), createBuiltinThemesPlugin()]);
+    await core.start([createTauriInvokePlugin(), createConfigPlugin(), uiHarnessPlugin, createThemePlugin(themeConfig), createBuiltinThemesPlugin()]);
     if (stopped) return;
     const service = core.get(themeKey);
     const wrapper = wrappers.get("theme");

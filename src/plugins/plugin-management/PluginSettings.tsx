@@ -1,3 +1,4 @@
+import {getTauriErrorMessage} from "@lodestory/sdk/tauri-invoke";
 import {useEffect, useState, useSyncExternalStore} from "react";
 import {Button} from "@lodestory/ui";
 import type {ImportedPluginPackage, PluginPackagesService} from "@lodestory/sdk/plugin-packages";
@@ -7,9 +8,7 @@ import type {UiService} from "@lodestory/sdk/ui";
 import "./plugin-settings.css";
 
 function message(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === "string") return error;
-  return "无法读取插件，请重试。";
+  return getTauriErrorMessage(error) ?? "无法读取插件，请重试。";
 }
 
 const statusLabels: Record<ExternalPluginStatus["state"], string> = {

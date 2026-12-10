@@ -1,3 +1,4 @@
+import type {TauriInvokeService} from "@lodestory/sdk/tauri-invoke";
 import { isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { I18nService } from "@lodestory/sdk/i18n";
@@ -24,12 +25,13 @@ function ProjectPath({ path, id }: { path: string; id: string }) {
 }
 
 type WelcomePageProps = {
+  ti: TauriInvokeService;
   active: boolean;
   i18n: I18nService;
   onOpenProject: (project: ProjectRecord) => void | Promise<unknown>;
 };
 
-export function WelcomePage({ active, i18n, onOpenProject }: WelcomePageProps) {
+export function WelcomePage({ active, i18n, onOpenProject, ti }: WelcomePageProps) {
   const menus = useContextMenus();
   const {locale, t} = useSyncExternalStore(i18n.subscribe, i18n.getSnapshot, i18n.getSnapshot);
   const dateDisplay = {
@@ -74,7 +76,7 @@ export function WelcomePage({ active, i18n, onOpenProject }: WelcomePageProps) {
     setLoading(true);
     setError(null);
     try {
-      const records = await listRecentProjects();
+      const records = await listRecentProjects(ti);
       if (sequence !== loadSequence.current) return;
       setProjects(records);
       setLoadFailed(false);
@@ -85,7 +87,7 @@ export function WelcomePage({ active, i18n, onOpenProject }: WelcomePageProps) {
     } finally {
       if (sequence === loadSequence.current) setLoading(false);
     }
-  }, [active]);
+  }, [active, ti]);
 
   useEffect(() => {
     if (active) void reload();
@@ -116,8 +118,8 @@ export function WelcomePage({ active, i18n, onOpenProject }: WelcomePageProps) {
 
   async function openDirectory() {
     await runAction(async () => {
-      const path = await pickProjectDirectory(t("打开项目目录"));
-      if (path) await enterProject(await openProject(path));
+      const path = await pickProjectDirectory(ti, t("打开项目目录"));
+      if (path) await enterProject(await openProject(ti, path));
     });
   }
 
@@ -128,7 +130,7 @@ export function WelcomePage({ active, i18n, onOpenProject }: WelcomePageProps) {
     }
     await runAction(async () => {
       try {
-        await enterProject(await openProject(project.path));
+        await enterProject(await openProject(ti, project.path));
       } catch (cause) {
         if (isUnavailableError(cause)) {
           setProjects((records) => records.map((record) => record.id === project.id ? { ...record, available: false } : record));
@@ -140,14 +142,14 @@ export function WelcomePage({ active, i18n, onOpenProject }: WelcomePageProps) {
 
   async function relocate(project: RecentProject) {
     await runAction(async () => {
-      const path = await pickProjectDirectory(t("重新定位 {name}", {values: {name: project.name}}));
-      if (path) await enterProject(await relocateProject(project.id, path));
+      const path = await pickProjectDirectory(ti, t("重新定位 {name}", {values: {name: project.name}}));
+      if (path) await enterProject(await relocateProject(ti, project.id, path));
     });
   }
 
   async function remove(project: RecentProject) {
     await runAction(async () => {
-      setProjects(await removeRecentProject(project.id));
+      setProjects(await removeRecentProject(ti, project.id));
       setLoadFailed(false);
       requestAnimationFrame(() => {
         const next = document.querySelector<HTMLButtonElement>(".project-entry:not(:disabled)")
@@ -175,7 +177,7 @@ export function WelcomePage({ active, i18n, onOpenProject }: WelcomePageProps) {
 
   async function create(parentPath: string, name: string) {
     await runAction(async () => {
-      const opened = await createProject(parentPath, name);
+      const opened = await createProject(ti, parentPath, name);
       setCreateDialogOpen(false);
       setSearch("");
       await enterProject(opened);
@@ -247,7 +249,7 @@ export function WelcomePage({ active, i18n, onOpenProject }: WelcomePageProps) {
         <footer className="welcome-footer">{t("一个目录，一部小说。")}</footer>
       </main>
       {active && <NewProjectDialog open={createDialogOpen} busy={busy} error={error} t={t} onClose={() => setCreateDialogOpen(false)}
-        onPickDirectory={() => runAction(() => pickProjectDirectory(t("选择项目保存位置")))} onCreate={create} />}
+        onPickDirectory={() => runAction(() => pickProjectDirectory(ti, t("选择项目保存位置")))} onCreate={create} />}
     </>
   );
 }

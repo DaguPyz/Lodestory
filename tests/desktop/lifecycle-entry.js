@@ -1,4 +1,4 @@
-import {invoke} from "@tauri-apps/api/core";
+import {tauriInvokeKey} from "@lodestory/sdk/tauri-invoke";
 import {workbenchKey} from "@lodestory/sdk/workbench";
 import {documentsKey} from "@lodestory/sdk/documents";
 import {layoutKey} from "@lodestory/sdk/layout";
@@ -13,9 +13,11 @@ import {projectStorageKey} from "@lodestory/sdk/project-storage";
 import {getCurrentWindow} from "@tauri-apps/api/window";
 export function installLifecycleTest(runtime) {
   const workbench = runtime.get(workbenchKey);
+  const ti = runtime.get(tauriInvokeKey);
   let restoreDestroy;
   let destroyCalls = 0;
   window.__lodestoryLifecycleTest = {
+   invokeBackend(command, args) {return ti.invoke(command, args);},
    importPluginPackage(path) {return runtime.get(pluginPackagesKey).importFromPath(path);},
    listPluginPackages() {return runtime.get(pluginPackagesKey).list();},
    pluginVersion(id) {return runtime.get(pluginRuntimeKey).getPluginVersion(id);},
@@ -44,7 +46,7 @@ export function installLifecycleTest(runtime) {
    restoreAutosaveTimer() {window.__restoreAutosaveTimer?.(); delete window.__restoreAutosaveTimer;},
    openPluginSettings() {return runtime.get(settingsKey).open("plugins.packages");},
    async openTemporaryProject(parentPath) {
-     const {project} = await invoke("create_project", {parentPath, name: "生命周期测试"});
+     const {project} = await ti.invoke("create_project", {parentPath, name: "生命周期测试"});
      return workbench.openProject(project);
    },
    openPreparedProject(project) { return workbench.openProject(project); },

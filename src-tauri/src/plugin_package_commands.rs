@@ -1,3 +1,4 @@
+use crate::command_error::TauriCommandError;
 use crate::plugin_packages::{
     Compatibility, DevelopmentBuildCandidate, DevelopmentBuildStatus, ImportedPackage,
     PluginPackages, PreparedPackage,
@@ -10,7 +11,7 @@ use tauri_plugin_dialog::DialogExt;
 pub async fn pick_plugin_package(
     app: AppHandle,
     window: WebviewWindow,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, TauriCommandError> {
     tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .file()
@@ -29,14 +30,20 @@ pub async fn pick_plugin_package(
             .transpose()
     })
     .await
-    .map_err(|error| format!("打开文件选择器失败：{error}"))?
+    .map_err(|error| {
+        TauriCommandError::new(
+            "PLUGIN_PACKAGE_PICK_FAILED",
+            format!("打开文件选择器失败：{error}"),
+        )
+    })?
+    .map_err(|message| TauriCommandError::new("PLUGIN_PACKAGE_PICK_FAILED", message))
 }
 
 #[tauri::command]
 pub async fn pick_plugin_development_folder(
     app: AppHandle,
     window: WebviewWindow,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, TauriCommandError> {
     tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .file()
@@ -54,18 +61,30 @@ pub async fn pick_plugin_development_folder(
             .transpose()
     })
     .await
-    .map_err(|error| format!("打开目录选择器失败：{error}"))?
+    .map_err(|error| {
+        TauriCommandError::new(
+            "PLUGIN_DEVELOPMENT_PICK_FAILED",
+            format!("打开目录选择器失败：{error}"),
+        )
+    })?
+    .map_err(|message| TauriCommandError::new("PLUGIN_DEVELOPMENT_PICK_FAILED", message))
 }
 
 #[tauri::command]
 pub async fn read_plugin_development_status(
     folder: String,
-) -> Result<DevelopmentBuildStatus, String> {
+) -> Result<DevelopmentBuildStatus, TauriCommandError> {
     tauri::async_runtime::spawn_blocking(move || {
         PluginPackages::development_status(Path::new(&folder))
     })
     .await
-    .map_err(|error| format!("读取插件开发状态失败：{error}"))?
+    .map_err(|error| {
+        TauriCommandError::new(
+            "PLUGIN_DEVELOPMENT_STATUS_FAILED",
+            format!("读取插件开发状态失败：{error}"),
+        )
+    })?
+    .map_err(|message| TauriCommandError::new("PLUGIN_DEVELOPMENT_STATUS_FAILED", message))
 }
 
 #[tauri::command]
@@ -74,7 +93,7 @@ pub async fn stage_plugin_development_build(
     folder: String,
     revision: String,
     compatibility: Compatibility,
-) -> Result<DevelopmentBuildCandidate, String> {
+) -> Result<DevelopmentBuildCandidate, TauriCommandError> {
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<PluginPackages>().stage_development_build(
             Path::new(&folder),
@@ -83,7 +102,13 @@ pub async fn stage_plugin_development_build(
         )
     })
     .await
-    .map_err(|error| format!("准备插件开发版本失败：{error}"))?
+    .map_err(|error| {
+        TauriCommandError::new(
+            "PLUGIN_DEVELOPMENT_STAGE_FAILED",
+            format!("准备插件开发版本失败：{error}"),
+        )
+    })?
+    .map_err(|message| TauriCommandError::new("PLUGIN_DEVELOPMENT_STAGE_FAILED", message))
 }
 
 #[tauri::command]
@@ -91,43 +116,72 @@ pub async fn prepare_plugin_development_build(
     app: AppHandle,
     token: String,
     compatibility: Compatibility,
-) -> Result<PreparedPackage, String> {
+) -> Result<PreparedPackage, TauriCommandError> {
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<PluginPackages>()
             .prepare_development_build(&token, &compatibility)
     })
     .await
-    .map_err(|error| format!("校验插件开发版本失败：{error}"))?
+    .map_err(|error| {
+        TauriCommandError::new(
+            "PLUGIN_DEVELOPMENT_PREPARE_FAILED",
+            format!("校验插件开发版本失败：{error}"),
+        )
+    })?
+    .map_err(|message| TauriCommandError::new("PLUGIN_DEVELOPMENT_PREPARE_FAILED", message))
 }
 
 #[tauri::command]
 pub async fn release_plugin_development_assets(
     app: AppHandle,
     token: String,
-) -> Result<(), String> {
+) -> Result<(), TauriCommandError> {
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<PluginPackages>()
             .release_development_assets(&token)
     })
     .await
-    .map_err(|error| format!("释放插件开发资源失败：{error}"))?
+    .map_err(|error| {
+        TauriCommandError::new(
+            "PLUGIN_DEVELOPMENT_RELEASE_FAILED",
+            format!("释放插件开发资源失败：{error}"),
+        )
+    })?
+    .map_err(|message| TauriCommandError::new("PLUGIN_DEVELOPMENT_RELEASE_FAILED", message))
 }
 
 #[tauri::command]
-pub async fn discard_plugin_development_build(app: AppHandle, token: String) -> Result<(), String> {
+pub async fn discard_plugin_development_build(
+    app: AppHandle,
+    token: String,
+) -> Result<(), TauriCommandError> {
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<PluginPackages>()
             .discard_development_build(&token)
     })
     .await
-    .map_err(|error| format!("清理插件开发版本失败：{error}"))?
+    .map_err(|error| {
+        TauriCommandError::new(
+            "PLUGIN_DEVELOPMENT_DISCARD_FAILED",
+            format!("清理插件开发版本失败：{error}"),
+        )
+    })?
+    .map_err(|message| TauriCommandError::new("PLUGIN_DEVELOPMENT_DISCARD_FAILED", message))
 }
 
 #[tauri::command]
-pub async fn list_plugin_packages(app: AppHandle) -> Result<Vec<ImportedPackage>, String> {
+pub async fn list_plugin_packages(
+    app: AppHandle,
+) -> Result<Vec<ImportedPackage>, TauriCommandError> {
     tauri::async_runtime::spawn_blocking(move || app.state::<PluginPackages>().list())
         .await
-        .map_err(|error| format!("读取插件记录失败：{error}"))?
+        .map_err(|error| {
+            TauriCommandError::new(
+                "PLUGIN_PACKAGE_LIST_FAILED",
+                format!("读取插件记录失败：{error}"),
+            )
+        })?
+        .map_err(|message| TauriCommandError::new("PLUGIN_PACKAGE_LIST_FAILED", message))
 }
 
 #[tauri::command]
@@ -135,13 +189,19 @@ pub async fn import_plugin_package(
     app: AppHandle,
     path: String,
     compatibility: Compatibility,
-) -> Result<ImportedPackage, String> {
+) -> Result<ImportedPackage, TauriCommandError> {
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<PluginPackages>()
             .import(Path::new(&path), &compatibility)
     })
     .await
-    .map_err(|error| format!("导入插件包失败：{error}"))?
+    .map_err(|error| {
+        TauriCommandError::new(
+            "PLUGIN_PACKAGE_IMPORT_FAILED",
+            format!("导入插件包失败：{error}"),
+        )
+    })?
+    .map_err(|message| TauriCommandError::new("PLUGIN_PACKAGE_IMPORT_FAILED", message))
 }
 
 #[tauri::command]
@@ -149,12 +209,18 @@ pub async fn prepare_plugin_package(
     app: AppHandle,
     id: String,
     compatibility: Compatibility,
-) -> Result<PreparedPackage, String> {
+) -> Result<PreparedPackage, TauriCommandError> {
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<PluginPackages>().prepare(&id, &compatibility)
     })
     .await
-    .map_err(|error| format!("检查插件包失败：{error}"))?
+    .map_err(|error| {
+        TauriCommandError::new(
+            "PLUGIN_PACKAGE_PREPARE_FAILED",
+            format!("检查插件包失败：{error}"),
+        )
+    })?
+    .map_err(|message| TauriCommandError::new("PLUGIN_PACKAGE_PREPARE_FAILED", message))
 }
 
 #[tauri::command]
@@ -163,20 +229,32 @@ pub async fn set_plugin_enabled(
     id: String,
     enabled: bool,
     explicit_disable: Option<bool>,
-) -> Result<(), String> {
+) -> Result<(), TauriCommandError> {
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<PluginPackages>()
             .set_enabled(&id, enabled, explicit_disable.unwrap_or(false))
     })
     .await
-    .map_err(|error| format!("保存插件状态失败：{error}"))?
+    .map_err(|error| {
+        TauriCommandError::new(
+            "PLUGIN_PACKAGE_SET_ENABLED_FAILED",
+            format!("保存插件状态失败：{error}"),
+        )
+    })?
+    .map_err(|message| TauriCommandError::new("PLUGIN_PACKAGE_SET_ENABLED_FAILED", message))
 }
 
 #[tauri::command]
-pub async fn remove_plugin_package(app: AppHandle, id: String) -> Result<(), String> {
+pub async fn remove_plugin_package(app: AppHandle, id: String) -> Result<(), TauriCommandError> {
     tauri::async_runtime::spawn_blocking(move || app.state::<PluginPackages>().remove(&id))
         .await
-        .map_err(|error| format!("卸载插件包失败：{error}"))?
+        .map_err(|error| {
+            TauriCommandError::new(
+                "PLUGIN_PACKAGE_REMOVE_FAILED",
+                format!("卸载插件包失败：{error}"),
+            )
+        })?
+        .map_err(|message| TauriCommandError::new("PLUGIN_PACKAGE_REMOVE_FAILED", message))
 }
 
 #[tauri::command]

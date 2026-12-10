@@ -1,3 +1,5 @@
+import {tauriInvokeKey} from "@lodestory/sdk/tauri-invoke";
+import {listDocuments} from "./projectFilesApi";
 import {i18nKey} from "@lodestory/sdk/i18n";
 import type {Plugin} from "@lodestory/sdk";
 import {documentsKey, documentCreateRequested, documentRevealRequested, projectDocumentCatalogKey} from "@lodestory/sdk/documents";
@@ -15,12 +17,13 @@ import "./project-management.css";
 export function createProjectManagementPlugin(): Plugin {
     let cleanup: (() => Promise<void>) | undefined;
     return {
-        id: "project-management", version: "0.1.0", requires: [workbenchKey, documentsKey, layoutKey, uiKey, projectSearchKey, shortcutsKey, i18nKey], provides: [projectDocumentCatalogKey],
+        id: "project-management", version: "0.1.0", requires: [workbenchKey, documentsKey, layoutKey, uiKey, projectSearchKey, shortcutsKey, i18nKey, tauriInvokeKey], provides: [projectDocumentCatalogKey],
         activate(context) {
             const workbench = context.get(workbenchKey);
             const documents = context.get(documentsKey);
             const layout = context.get(layoutKey);
             const i18n = context.get(i18nKey);
+            const ti = context.get(tauriInvokeKey);
             const ui = context.get(uiKey);
             const search = context.get(projectSearchKey);
             const shortcuts = context.get(shortcutsKey);
@@ -136,7 +139,7 @@ export function createProjectManagementPlugin(): Plugin {
                     if (!active || models.has(session.id)) throw new Error(`Project files session '${session.id}' cannot be started.`);
                     const workspace = documents.getWorkspace(session.id);
                     if (!workspace) throw new Error(`Documents workspace is unavailable for session '${session.id}'.`);
-                    const model = createProjectManagementModel(session, workbench, workspace);
+                    const model = createProjectManagementModel(session, workbench, workspace, path => listDocuments(ti, path));
                     try {
                         await model.ready();
                     } catch (error) {

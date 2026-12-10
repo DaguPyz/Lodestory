@@ -56,6 +56,10 @@
       "types": "./dist/plugin-runtime.d.ts",
       "import": "./dist/plugin-runtime.js"
     },
+    "./tauri-invoke": {
+      "types": "./dist/tauri-invoke.d.ts",
+      "import": "./dist/tauri-invoke.js"
+    },
     "./external-plugins": {
       "types": "./dist/external-plugins.d.ts",
       "import": "./dist/external-plugins.js"

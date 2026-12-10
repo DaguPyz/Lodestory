@@ -22,6 +22,7 @@ import * as packageConfig from "@lodestory/sdk/config";
 import * as packageI18n from "@lodestory/sdk/i18n";
 import * as packageDocuments from "@lodestory/sdk/documents";
 import * as packageStorage from "@lodestory/sdk/project-storage";
+import * as packageTauriInvoke from "@lodestory/sdk/tauri-invoke";
 import * as packageBackgroundTasks from "@lodestory/sdk/background-tasks";
 import * as packageNativeProcessLoader from "@lodestory/sdk/native-process-loader";
 import * as packageNativeLibraryLoader from "@lodestory/sdk/native-library-loader";
@@ -41,7 +42,7 @@ const packageManifest = JSON.parse(readFileSync(new URL("../packages/sdk/package
 
 test("SDK package exposes ESM root and all public capability entry points", () => {
   assert.equal(packageManifest.type, "module");
-  assert.deepEqual(Object.keys(packageManifest.exports).sort(), [".", "./agent-models", "./asset-catalog", "./asset-editor", "./asset-relations", "./background-tasks", "./body-editor", "./canvas", "./config", "./context-menu", "./documents", "./error", "./external-plugins", "./floating-cards", "./i18n", "./layout", "./native-library-loader", "./native-process-loader", "./navigation-layout", "./plugin-packages", "./plugin-runtime", "./project-search", "./project-storage", "./settings", "./shortcuts", "./theme", "./timeline", "./ui", "./window-shell", "./workbench", "./workbench-tabs"]);
+  assert.deepEqual(Object.keys(packageManifest.exports).sort(), [".", "./agent-models", "./asset-catalog", "./asset-editor", "./asset-relations", "./background-tasks", "./body-editor", "./canvas", "./config", "./context-menu", "./documents", "./error", "./external-plugins", "./floating-cards", "./i18n", "./layout", "./native-library-loader", "./native-process-loader", "./navigation-layout", "./plugin-packages", "./plugin-runtime", "./project-search", "./project-storage", "./settings", "./shortcuts", "./tauri-invoke", "./theme", "./timeline", "./ui", "./window-shell", "./workbench", "./workbench-tabs"]);
 
   assert.equal(packageManifest.exports["./body-editor"].import, "./dist/body-editor.js");
   assert.equal(packageManifest.exports["./body-editor"].types, "./dist/body-editor.d.ts");
@@ -69,6 +70,7 @@ test("SDK package exposes ESM root and all public capability entry points", () =
     ["./documents", "documents"],
     ["./floating-cards", "floating-cards"],
     ["./project-storage", "project-storage"],
+    ["./tauri-invoke", "tauri-invoke"],
     ["./background-tasks", "background-tasks"],
     ["./native-process-loader", "native-process-loader"],
     ["./native-library-loader", "native-library-loader"],
@@ -114,6 +116,7 @@ test("SDK package exposes ESM root and all public capability entry points", () =
   assert.deepEqual(Object.keys(packageStorage), ["projectStorageKey"]);
   assert.deepEqual(Object.keys(packageSearch).sort(), ["projectSearchKey", "projectSearchRequested"]);
   assert.equal(packageStorage.projectStorageKey, "app/project-storage");
+  assert.equal(packageTauriInvoke.tauriInvokeKey, "app/tauri-invoke");
   assert.equal(packageBackgroundTasks.backgroundTasksKey, "app/background-tasks");
   assert.equal(packageNativeProcessLoader.nativeProcessLoaderKey, "app/native-process-loader");
   assert.equal(packageNativeLibraryLoader.nativeLibraryLoaderKey, "app/native-library-loader");

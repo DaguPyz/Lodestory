@@ -1,4 +1,5 @@
-import {invoke, isTauri} from "@tauri-apps/api/core";
+import {isTauri} from "@tauri-apps/api/core";
+import {getTauriErrorMessage, tauriInvokeKey, type TauriInvokeService} from "@lodestory/sdk/tauri-invoke";
 import type {Plugin} from "@lodestory/sdk";
 import {nativeLibraryLoaderKey, type NativeLibraryInstance, type NativeLibraryLoader, type NativeLibraryRequest, type NativeLibraryResponse} from "@lodestory/sdk/native-library-loader";
 import {NativeBackendInitializationError, type JsonValue} from "@lodestory/sdk/native-process-loader";
@@ -11,20 +12,22 @@ export type LibraryBridge = {
   close(id: string): Promise<void>;
 };
 
-const desktopBridge: LibraryBridge = {
-  open(entry) {
-    if (!isTauri()) return Promise.reject(new Error("动态库后端只能在桌面应用中加载。"));
-    return invoke("native_library_open", {entry});
-  },
-  ready(id) {return invoke("native_library_ready", {id});},
-  call(id, request) {return invoke("native_library_call", {id, requestData: request});},
-  close(id) {return invoke("native_library_close", {id});},
-};
+function createDesktopBridge(ti: TauriInvokeService): LibraryBridge {
+  return {
+    open(entry) {
+      if (!isTauri()) return Promise.reject(new Error("动态库后端只能在桌面应用中加载。"));
+      return ti.invoke("native_library_open", {entry});
+    },
+    ready(id) {return ti.invoke("native_library_ready", {id});},
+    call(id, request) {return ti.invoke("native_library_call", {id, requestData: request});},
+    close(id) {return ti.invoke("native_library_close", {id});},
+  };
+}
 
 const TIMEOUT_MS = 30_000;
 
 function asError(value: unknown): Error {
-  return value instanceof Error ? value : new Error(typeof value === "string" ? value : "动态库调用失败。");
+  return value instanceof Error ? value : new Error(getTauriErrorMessage(value) ?? "动态库调用失败。");
 }
 function timeout<T>(work: Promise<T>, message: string): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -93,7 +96,7 @@ function createInstance(bridge: LibraryBridge, id: string, onClosed: (instance: 
   return instance;
 }
 
-export function createNativeLibraryLoaderPlugin(bridge: LibraryBridge = desktopBridge): Plugin {
+export function createNativeLibraryLoaderPlugin(customBridge?: LibraryBridge): Plugin {
   let active = false;
   let stopping = false;
   const instances = new Set<NativeLibraryInstance>();
@@ -106,8 +109,9 @@ export function createNativeLibraryLoaderPlugin(bridge: LibraryBridge = desktopB
     if (failed?.status === "rejected") throw failed.reason;
   }
   return {
-    id: "native-library-loader", version: "0.1.0", requires: [], provides: [nativeLibraryLoaderKey],
+    id: "native-library-loader", version: "0.1.0", requires: customBridge ? [] : [tauriInvokeKey], provides: [nativeLibraryLoaderKey],
     activate(context) {
+      const bridge = customBridge ?? createDesktopBridge(context.get(tauriInvokeKey));
       active = true;
       stopping = false;
       const loader: NativeLibraryLoader = {

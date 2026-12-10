@@ -367,7 +367,7 @@ test("native read and create isolate their response arrays and install the same 
     copies.push({input, result});
     return result;
   };
-  const controller = f.loadModule("plugins/project-storage/createProjectFiles.ts").createProjectFiles("/book");
+  const controller = f.loadModule("plugins/project-storage/createProjectFiles.ts").createProjectFiles(f.createTauriInvoke(), "/book");
   try {
     const read = await controller.service.read("read.bin");
     const created = await controller.service.create("create.bin", [128, 255, 0]);
@@ -397,7 +397,7 @@ test("malformed native read and create records never install or replace a canoni
     const record = {path: args.path, fileName: args.path, bytes: [0, 255]};
     return malformed ? malformed(record) : record;
   }});
-  const controller = f.loadModule("plugins/project-storage/createProjectFiles.ts").createProjectFiles("/book");
+  const controller = f.loadModule("plugins/project-storage/createProjectFiles.ts").createProjectFiles(f.createTauriInvoke(), "/book");
   const files = controller.service;
   try {
     const original = await files.read("kept.bin");
@@ -474,7 +474,7 @@ test("leave waits for full large-byte normalization and captures native metadata
     return response;
   }});
   const pause = pauseLargeNormalization(f);
-  const controller = f.loadModule("plugins/project-storage/createProjectFiles.ts").createProjectFiles("/book");
+  const controller = f.loadModule("plugins/project-storage/createProjectFiles.ts").createProjectFiles(f.createTauriInvoke(), "/book");
   try {
     const reading = controller.service.read("large.bin");
     await pause.entered;
@@ -590,7 +590,7 @@ test("an invalid large create response releases its path and can be retried with
     return {path: args.path, fileName: args.path, bytes: responseBytes};
   }});
   const pause = pauseLargeNormalization(f);
-  const controller = f.loadModule("plugins/project-storage/createProjectFiles.ts").createProjectFiles("/book");
+  const controller = f.loadModule("plugins/project-storage/createProjectFiles.ts").createProjectFiles(f.createTauriInvoke(), "/book");
   const input = Array(65_537).fill(7);
   try {
     const firstCreate = controller.service.create("large.bin", input);

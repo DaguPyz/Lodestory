@@ -1,5 +1,6 @@
 import {version as reactVersion} from "react";
-import {invoke, isTauri} from "@tauri-apps/api/core";
+import {isTauri} from "@tauri-apps/api/core";
+import {tauriInvokeKey, type TauriInvokeService} from "@lodestory/sdk/tauri-invoke";
 import type {Plugin} from "@lodestory/sdk";
 import {pluginHostApiVersion, pluginPackagesKey, type DevelopmentBuildStatus, type DevelopmentPluginBuild, type ExternalCapability, type ImportedPluginPackage, type PluginPackagesService, type PreparedPluginPackage} from "@lodestory/sdk/plugin-packages";
 
@@ -25,33 +26,35 @@ export type PackageBridge = Readonly<{
   releaseAssets(id: string): Promise<void>;
 }>;
 
-const desktopBridge: PackageBridge = {
-  pick() {
-    if (!isTauri()) return Promise.reject(new Error("请在 Lodestory 桌面应用中导入插件。"));
-    return invoke("pick_plugin_package");
-  },
-  pickDevelopmentFolder() {
-    if (!isTauri()) return Promise.reject(new Error("插件开发模式只能在桌面应用中使用。"));
-    return invoke("pick_plugin_development_folder");
-  },
-  list() {
-    if (!isTauri()) return Promise.reject(new Error("请在 Lodestory 桌面应用中查看插件。"));
-    return invoke("list_plugin_packages");
-  },
-  importPackage(path, compatibility) {return invoke("import_plugin_package", {path, compatibility});},
-  prepare(id, compatibility) {return invoke("prepare_plugin_package", {id, compatibility});},
-  setEnabled(id, enabled, explicitDisable = false) {return invoke("set_plugin_enabled", {id, enabled, explicitDisable});},
-  remove(id) {return invoke("remove_plugin_package", {id});},
-  readDevelopmentStatus(folder) {return invoke("read_plugin_development_status", {folder});},
-  stageDevelopmentBuild(folder, revision, compatibility) {return invoke("stage_plugin_development_build", {folder, revision, compatibility});},
-  prepareDevelopmentBuild(token, compatibility) {return invoke("prepare_plugin_development_build", {token, compatibility});},
-  releaseDevelopmentAssets(token) {return invoke("release_plugin_development_assets", {token});},
-  discardDevelopmentBuild(token) {return invoke("discard_plugin_development_build", {token});},
-  releaseAssets(id) {return invoke("release_plugin_assets", {id});},
-};
+function createDesktopBridge(ti: TauriInvokeService): PackageBridge {
+  return {
+    pick() {
+      if (!isTauri()) return Promise.reject(new Error("请在 Lodestory 桌面应用中导入插件。"));
+      return ti.invoke("pick_plugin_package");
+    },
+    pickDevelopmentFolder() {
+      if (!isTauri()) return Promise.reject(new Error("插件开发模式只能在桌面应用中使用。"));
+      return ti.invoke("pick_plugin_development_folder");
+    },
+    list() {
+      if (!isTauri()) return Promise.reject(new Error("请在 Lodestory 桌面应用中查看插件。"));
+      return ti.invoke("list_plugin_packages");
+    },
+    importPackage(path, compatibility) {return ti.invoke("import_plugin_package", {path, compatibility});},
+    prepare(id, compatibility) {return ti.invoke("prepare_plugin_package", {id, compatibility});},
+    setEnabled(id, enabled, explicitDisable = false) {return ti.invoke("set_plugin_enabled", {id, enabled, explicitDisable});},
+    remove(id) {return ti.invoke("remove_plugin_package", {id});},
+    readDevelopmentStatus(folder) {return ti.invoke("read_plugin_development_status", {folder});},
+    stageDevelopmentBuild(folder, revision, compatibility) {return ti.invoke("stage_plugin_development_build", {folder, revision, compatibility});},
+    prepareDevelopmentBuild(token, compatibility) {return ti.invoke("prepare_plugin_development_build", {token, compatibility});},
+    releaseDevelopmentAssets(token) {return ti.invoke("release_plugin_development_assets", {token});},
+    discardDevelopmentBuild(token) {return ti.invoke("discard_plugin_development_build", {token});},
+    releaseAssets(id) {return ti.invoke("release_plugin_assets", {id});},
+  };
+}
 
 /** Package management owns the external capability catalog; providers register their own contracts. */
-export function createPluginPackagesPlugin(bridge: PackageBridge = desktopBridge): Plugin {
+export function createPluginPackagesPlugin(customBridge?: PackageBridge): Plugin {
   let active = false;
   let stopping = false;
   const capabilities = new Map<string, ExternalCapability>();
@@ -65,8 +68,9 @@ export function createPluginPackagesPlugin(bridge: PackageBridge = desktopBridge
     return work;
   }
   return {
-    id: "plugin-packages", version: "0.1.0", requires: [], provides: [pluginPackagesKey],
+    id: "plugin-packages", version: "0.1.0", requires: customBridge ? [] : [tauriInvokeKey], provides: [pluginPackagesKey],
     activate(context) {
+      const bridge = customBridge ?? createDesktopBridge(context.get(tauriInvokeKey));
       active = true;
       stopping = false;
       const compatibility = (): Compatibility => ({hostApi: pluginHostApiVersion, react: reactVersion, capabilities: [...capabilities.values()]});

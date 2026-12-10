@@ -892,13 +892,7 @@ test("a native sidebar hold started while saving cannot steal the object list me
     const heading = await objectListPoint(input);
     const blank = await sidebarBlankPoint(evaluate);
     await evaluate(`(() => {
-      const invoke = window.__TAURI_INTERNALS__.invoke;
-      window.__TAURI_INTERNALS__.invoke = async function(command, ...args) {
-        if (command === 'save_project_file_binary' || command === 'save_project_file') {
-          await new Promise(resolve => { window.completeTemplateSave = resolve; });
-        }
-        return invoke.call(this, command, ...args);
-      };
+      window.__projectFixture.holdNextSave();
       document.addEventListener('touchstart', () => { window.sidebarTouchStarted = true; }, {capture: true, once: true});
       document.addEventListener('contextmenu', event => {
         if (event.isTrusted && event.pointerType === 'touch') window.nativeMenuRequested = true;

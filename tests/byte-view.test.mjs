@@ -30,9 +30,11 @@ function createModules(storageApi = {}) {
     "./bytes": bytes,
     "./byteView": byteView,
   });
+  const storageWithTi = Object.fromEntries(Object.entries(storageApi).map(([key, value]) =>
+    [key, (_ti, ...args) => value(...args)]));
   const projectFiles = execute(projectFilesSource, {
     "./FileSession": fileSession,
-    "./storageApi": {storageErrorMessage: error => error.message, ...storageApi},
+    "./storageApi": {storageErrorMessage: error => error.message, ...storageWithTi},
     "./bytes": bytes,
     "./byteView": byteView,
   });
@@ -133,7 +135,7 @@ test("ProjectFiles.captureBytes isolates input without publishing a file and rej
     async saveFile(...args) { calls.push(["save", ...args]); },
     async deleteFile(...args) { calls.push(["delete", ...args]); },
   });
-  const controller = projectFiles.createProjectFiles("/book");
+  const controller = projectFiles.createProjectFiles({}, "/book");
   const files = controller.service;
   let notifications = 0;
   files.subscribe(() => { notifications++; });
@@ -388,7 +390,7 @@ test("ProjectFiles keeps legacy arrays by default and routes opt-in reads, write
     async createDirectory() {},
   };
   const {projectFiles, byteView} = createModules(api);
-  const controller = projectFiles.createProjectFiles("/book");
+  const controller = projectFiles.createProjectFiles({}, "/book");
   const files = controller.service;
   try {
     const legacy = await files.read("legacy.txt");
@@ -449,7 +451,7 @@ test("a concurrent opt-in read promotes an opening legacy file after its shared 
     async listDirectory() { return {exists: true, entries: [], issues: []}; },
     async createDirectory() {},
   });
-  const controller = projectFiles.createProjectFiles("/book");
+  const controller = projectFiles.createProjectFiles({}, "/book");
   try {
     const legacyOpening = controller.service.read("opening.txt");
     await entered;

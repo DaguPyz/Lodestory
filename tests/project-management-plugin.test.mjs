@@ -96,10 +96,13 @@ function setup({wrapperError, invokeHandler} = {}) {
     wrappers.push(value);
     return () => { lifecycle.push("wrapper.remove"); wrappers.splice(wrappers.indexOf(value), 1); };
   }};
+  const {tauriInvokeKey} = sdk("@lodestory/sdk/tauri-invoke");
+  const ti = fixture.createTauriInvoke();
   const context = {
     track: value => value,
     provide() {},
     get(key) {
+      if (key === tauriInvokeKey) return ti;
       if (key === workbenchKey) return workbench;
       if (key === documentsKey) return documents;
       if (key === layoutKey) return layout;
@@ -177,8 +180,9 @@ test("project management registers its own navigation and a dialog wrapper indep
   const {projectSearchKey} = f.fixture.requireSdk("@lodestory/sdk/project-search");
   const {shortcutsKey} = f.fixture.requireSdk("@lodestory/sdk/shortcuts");
   const {i18nKey} = f.fixture.requireSdk("@lodestory/sdk/i18n");
+  const {tauriInvokeKey} = f.fixture.requireSdk("@lodestory/sdk/tauri-invoke");
   assert.deepEqual(Array.from(f.plugin.requires),
-    [workbenchKey, documentsKey, layoutKey, uiKey, projectSearchKey, shortcutsKey, i18nKey]);
+    [workbenchKey, documentsKey, layoutKey, uiKey, projectSearchKey, shortcutsKey, i18nKey, tauriInvokeKey]);
   assert.deepEqual(Array.from(f.plugin.provides), ["app/project-document-catalog"]);
   f.plugin.activate(f.context);
   assert.equal(f.contributions.length, 1);

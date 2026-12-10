@@ -30,6 +30,7 @@ import {createWorkbenchTabsPlugin} from "../plugins/workbench-tabs/workbenchTabs
 import {createWritingStatusPlugin} from "../plugins/writing-status/writingStatusPlugin";
 import {createWorkbenchToolbarPlugin} from "../plugins/workbench-toolbar/workbenchToolbarPlugin";
 import {createConfigPlugin} from "../plugins/config/configPlugin";
+import {createTauriInvokePlugin} from "../plugins/tauri-invoke/tauriInvokePlugin";
 import {createI18nPlugin} from "../plugins/i18n/i18nPlugin";
 import {withPluginCatalog} from "../plugins/i18n/withPluginCatalog";
 import {createLanguageSettingsPlugin} from "../plugins/language-settings/languageSettingsPlugin";
@@ -47,6 +48,7 @@ import {getBuiltinPluginCatalog} from "./builtinPluginCatalogs";
 /** 应用选择哪些插件；启动和渲染流程不根据具体插件添加分支。 */
 export function createAppPlugins(): readonly Plugin[] {
     return [
+        createTauriInvokePlugin(),
         createConfigPlugin(),
         createI18nPlugin(),
         createErrorUiPlugin(),

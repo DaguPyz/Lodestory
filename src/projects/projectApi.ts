@@ -1,4 +1,5 @@
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import {isTauri} from "@tauri-apps/api/core";
+import type {TauriInvokeService} from "@lodestory/sdk/tauri-invoke";
 
 export type ProjectRecord = {
   id: string;
@@ -10,33 +11,33 @@ export type ProjectRecord = {
 export type RecentProject = ProjectRecord & { available: boolean };
 export type OpenedProject = { project: ProjectRecord; projects: RecentProject[] };
 
-function desktopCommand<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+function desktopCommand<T>(ti: TauriInvokeService, command: string, args?: Record<string, unknown>): Promise<T> {
   if (!isTauri()) return Promise.reject(new Error("请在桌面应用中操作项目目录。"));
-  return invoke<T>(command, args);
+  return ti.invoke<T>(command, args);
 }
 
-export function listRecentProjects(): Promise<RecentProject[]> {
-  return isTauri() ? desktopCommand("list_recent_projects") : Promise.resolve([]);
+export function listRecentProjects(ti: TauriInvokeService): Promise<RecentProject[]> {
+  return isTauri() ? desktopCommand(ti, "list_recent_projects") : Promise.resolve([]);
 }
 
-export function openProject(path: string): Promise<OpenedProject> {
-  return desktopCommand("open_project", { path });
+export function openProject(ti: TauriInvokeService, path: string): Promise<OpenedProject> {
+  return desktopCommand(ti, "open_project", { path });
 }
 
-export function createProject(parentPath: string, name: string): Promise<OpenedProject> {
-  return desktopCommand("create_project", { parentPath, name });
+export function createProject(ti: TauriInvokeService, parentPath: string, name: string): Promise<OpenedProject> {
+  return desktopCommand(ti, "create_project", { parentPath, name });
 }
 
-export function relocateProject(id: string, path: string): Promise<OpenedProject> {
-  return desktopCommand("relocate_project", { id, path });
+export function relocateProject(ti: TauriInvokeService, id: string, path: string): Promise<OpenedProject> {
+  return desktopCommand(ti, "relocate_project", { id, path });
 }
 
-export function removeRecentProject(id: string): Promise<RecentProject[]> {
-  return desktopCommand("remove_recent_project", { id });
+export function removeRecentProject(ti: TauriInvokeService, id: string): Promise<RecentProject[]> {
+  return desktopCommand(ti, "remove_recent_project", { id });
 }
 
-export function pickProjectDirectory(title: string): Promise<string | null> {
-  return desktopCommand("pick_project_directory", { title });
+export function pickProjectDirectory(ti: TauriInvokeService, title: string): Promise<string | null> {
+  return desktopCommand(ti, "pick_project_directory", { title });
 }
 
 export function projectErrorMessage(error: unknown): string {

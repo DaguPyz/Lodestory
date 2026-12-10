@@ -1,7 +1,7 @@
 import {isTauri} from "@tauri-apps/api/core";
 import type {DocumentWorkspace} from "@lodestory/sdk/documents";
 import type {WorkbenchService, WorkbenchSession} from "@lodestory/sdk/workbench";
-import {listDocuments, projectFilesErrorMessage} from "./projectFilesApi";
+import {projectFilesErrorMessage} from "./projectFilesApi";
 
 export type ProjectTreeEntry = Readonly<{ path: string; name: string; children?: readonly ProjectTreeEntry[] }>;
 export type CreateEntryKind = "document" | "directory";
@@ -88,6 +88,7 @@ function withoutDocument(entries: readonly ProjectTreeEntry[], path: string): re
 /** Directory and interaction state belong to this plugin, separately from document buffers. */
 export function createProjectManagementModel(
     session: WorkbenchSession, workbench: WorkbenchService, workspace: DocumentWorkspace,
+    listDocuments: (projectPath: string) => Promise<readonly ProjectTreeEntry[]>,
 ): ProjectManagementModel {
     const listeners = new Set<() => void>();
     const missingPaths = new Set<string>();

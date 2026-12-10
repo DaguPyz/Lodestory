@@ -1,3 +1,4 @@
+import type {TauriInvokeService} from "@lodestory/sdk/tauri-invoke";
 import type {ProjectByteView, ProjectDirectoryListing, ProjectFileAccessOptions, ProjectFileCreateOptions, ProjectFileData, ProjectFileSnapshot, ProjectFile, ProjectFiles, ProjectPathRename} from "@lodestory/sdk/project-storage";
 import {FileSession} from "./FileSession";
 import {createDirectory, createFile, deleteFile, listDirectory, readFile, renamePath as renameProjectPath, saveFile, storageErrorMessage, type FileRecord} from "./storageApi";
@@ -7,7 +8,7 @@ import {createProjectByteView, projectFileDataEquals} from "./byteView";
 type Options = {canMutate?: () => boolean; canLoad?: () => boolean};
 
 /** Storage owns the buffers; consumers own their open lists and presentation. */
-export function createProjectFiles(projectPath: string, options: Options = {}) {
+export function createProjectFiles(ti: TauriInvokeService, projectPath: string, options: Options = {}) {
   const buffers = new Map<string, FileSession>();
   const listeners = new Set<() => void>();
   const pathChangeListeners = new Set<(change: ProjectPathRename) => void>();
@@ -68,7 +69,7 @@ export function createProjectFiles(projectPath: string, options: Options = {}) {
   function fail(cause: unknown) { error = storageErrorMessage(cause); publish(); }
   function install(record: FileRecord, preferByteView = false) {
     const buffer = new FileSession(record,
-      (path, bytes, expectedBytes) => saveFile(projectPath, path, bytes, expectedBytes), publish, preferByteView);
+      (path, bytes, expectedBytes) => saveFile(ti, projectPath, path, bytes, expectedBytes), publish, preferByteView);
     buffers.set(record.path, buffer);
     return buffer;
   }
@@ -132,7 +133,7 @@ export function createProjectFiles(projectPath: string, options: Options = {}) {
       }
       const operation = run(async () => {
         try {
-          const record = await validateRecord(await readFile(projectPath, path, {preferByteView}), path, preferByteView);
+          const record = await validateRecord(await readFile(ti, projectPath, path, {preferByteView}), path, preferByteView);
           if (disposed) return null;
           const latest = buffers.get(path);
           if (latest?.isDirty || latest?.file.saveState === "saving") {
@@ -162,7 +163,7 @@ export function createProjectFiles(projectPath: string, options: Options = {}) {
       }
       return run(async () => {
         try {
-          const record = await validateRecord(await readFile(projectPath, path, {preferByteView: true}), path, true);
+          const record = await validateRecord(await readFile(ti, projectPath, path, {preferByteView: true}), path, true);
           if (disposed || pathChanging(path)) return null;
           const latest = buffers.get(path);
           if (latest?.isDirty || latest?.file.saveState === "saving") {
@@ -193,7 +194,7 @@ export function createProjectFiles(projectPath: string, options: Options = {}) {
       }
       return run(async () => {
         try {
-          const record = await validateRecord(await createFile(projectPath, path, bytes, createOptions), path, preferByteView);
+          const record = await validateRecord(await createFile(ti, projectPath, path, bytes, createOptions), path, preferByteView);
           existing?.finishDelete();
           const file = install(record, preferByteView).file;
           error = null;
@@ -208,7 +209,7 @@ export function createProjectFiles(projectPath: string, options: Options = {}) {
       if (!validPath(path, true)) { fail("目录路径必须位于项目内。"); return Promise.resolve(null); }
       return run(async () => {
         try {
-          const listing = await listDirectory(projectPath, path);
+          const listing = await listDirectory(ti, projectPath, path);
           if (disposed) return null;
           if (!listing || typeof listing.exists !== "boolean" || !Array.isArray(listing.entries) || !Array.isArray(listing.issues)) {
             throw new Error("目录返回了无效信息。");
@@ -231,7 +232,7 @@ export function createProjectFiles(projectPath: string, options: Options = {}) {
       }
       const recursive = options.recursive ?? false;
       return run(async () => {
-        try { await createDirectory(projectPath, path, recursive); error = null; publish(); return true; }
+        try { await createDirectory(ti, projectPath, path, recursive); error = null; publish(); return true; }
         catch (cause) { fail(cause); return false; }
       });
     },
@@ -272,7 +273,7 @@ export function createProjectFiles(projectPath: string, options: Options = {}) {
             throw new Error("相关文件尚未保存完成，未执行重命名。");
           }
 
-          await renameProjectPath(projectPath, fromPath, toPath);
+          await renameProjectPath(ti, projectPath, fromPath, toPath);
           const pathChange = Object.freeze({fromPath, toPath});
           for (const listener of [...pathChangeListeners]) {
             if (!pathChangeListeners.has(listener)) continue;
@@ -335,8 +336,8 @@ export function createProjectFiles(projectPath: string, options: Options = {}) {
       return run(async () => {
         try {
           if (!await acceptedSave) throw new Error(buffer?.file.saveError ?? "删除前保存失败，内容已保留。");
-          const expectedBytes = buffer ? buffer.persistedData : (await readFile(projectPath, path)).bytes;
-          await deleteFile(projectPath, path, expectedBytes);
+          const expectedBytes = buffer ? buffer.persistedData : (await readFile(ti, projectPath, path)).bytes;
+          await deleteFile(ti, projectPath, path, expectedBytes);
           deleted = true;
           buffer?.finishDelete();
           if (buffers.get(path) === buffer) buffers.delete(path);

@@ -13,7 +13,7 @@ describe("Workbench tabs", () => {
     try {
       await browser.waitUntil(() => browser.execute(() => !!window.__lodestoryLifecycleTest), {timeout: 15000});
       const project = await browser.execute(async parentPath => {
-        const {project} = await window.__TAURI__.core.invoke("create_project", {parentPath, name: "工作台页签"});
+        const {project} = await window.__lodestoryLifecycleTest.invokeBackend("create_project", {parentPath, name: "工作台页签"});
         return project;
       }, parent);
       manuscriptPath = path.join(project.path, "第一章.txt");

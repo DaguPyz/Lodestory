@@ -9,7 +9,7 @@ describe("TXT-only document editor", () => {
     try {
       await browser.waitUntil(() => browser.execute(() => !!window.__lodestoryLifecycleTest), {timeout: 10000});
       const project = await browser.execute(async parentPath => {
-        const {project} = await window.__TAURI__.core.invoke("create_project", {parentPath, name: "正文搜索"});
+        const {project} = await window.__lodestoryLifecycleTest.invokeBackend("create_project", {parentPath, name: "正文搜索"});
         return project;
       }, parent);
       const term = "同一处关键线索";
@@ -94,7 +94,7 @@ describe("TXT-only document editor", () => {
     try {
       await browser.waitUntil(() => browser.execute(() => !!window.__lodestoryLifecycleTest), {timeout: 10000});
       const project = await browser.execute(async parentPath => {
-        const {project} = await window.__TAURI__.core.invoke("create_project", {parentPath, name: "白石城"});
+        const {project} = await window.__lodestoryLifecycleTest.invokeBackend("create_project", {parentPath, name: "白石城"});
         return project;
       }, parent);
       const objects = path.join(project.path, ".lodestory", "assets", "objects");

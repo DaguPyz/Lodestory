@@ -50,20 +50,7 @@ impl Default for IndexFile {
     }
 }
 
-#[derive(Debug, Serialize)]
-pub struct ProjectError {
-    pub code: &'static str,
-    pub message: String,
-}
-
-impl ProjectError {
-    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
-        Self {
-            code,
-            message: message.into(),
-        }
-    }
-}
+pub use crate::command_error::TauriCommandError as ProjectError;
 
 /// Every command uses this one process-wide lock and re-reads the file before
 /// updating it, so concurrent requests cannot overwrite an earlier update.

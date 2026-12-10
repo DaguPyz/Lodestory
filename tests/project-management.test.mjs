@@ -117,10 +117,6 @@ function createFixture({listDocuments = async () => [], desktop = true} = {}) {
       console,
       require(specifier) {
         if (specifier === "./projectFilesApi") return {
-          async listDocuments(projectPath) {
-            listCalls.push(projectPath);
-            return listDocuments(projectPath, listCalls.length - 1);
-          },
           projectFilesErrorMessage(error) { return error instanceof Error ? error.message : String(error); },
         };
         if (specifier === "@tauri-apps/api/core") return {isTauri: () => desktop};
@@ -135,7 +131,10 @@ function createFixture({listDocuments = async () => [], desktop = true} = {}) {
     subscribe(listener) { workbenchListeners.add(listener); return () => workbenchListeners.delete(listener); },
   };
   const {createProjectManagementModel} = load(resolve(sourceRoot, "plugins/project-management/projectManagementModel.ts"));
-  const model = createProjectManagementModel(session, workbench, workspace);
+  const model = createProjectManagementModel(session, workbench, workspace, async projectPath => {
+    listCalls.push(projectPath);
+    return listDocuments(projectPath, listCalls.length - 1);
+  });
 
   return {
     controls,

@@ -5,6 +5,7 @@ mod app_settings;
 mod agent_model_access;
 mod asset_tasks;
 mod background_tasks;
+mod command_error;
 mod document_commands;
 mod documents;
 mod native_library;

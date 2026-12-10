@@ -129,7 +129,8 @@ test("automatic catalog cleanup follows plugin rollback and withdrawal", async t
   const {withPluginCatalog} = fixture.loadModule("plugins/i18n/withPluginCatalog.ts");
   const {i18nKey} = fixture.requireSdk("@lodestory/sdk/i18n");
   const {pluginRuntimeKey} = fixture.requireSdk("@lodestory/sdk/plugin-runtime");
-  const runtime = await createAppRuntime([createConfigPlugin(), createI18nPlugin()]);
+  const {createTauriInvokePlugin} = fixture.loadModule("plugins/tauri-invoke/tauriInvokePlugin.ts");
+  const runtime = await createAppRuntime([createTauriInvokePlugin(), createConfigPlugin(), createI18nPlugin()]);
   const i18n = runtime.get(i18nKey);
   const plugins = runtime.get(pluginRuntimeKey);
   const translate = () => i18n.getSnapshot().t("测试词条");

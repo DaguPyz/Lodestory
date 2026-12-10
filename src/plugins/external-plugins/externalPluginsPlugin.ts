@@ -1,3 +1,4 @@
+import {getTauriErrorMessage} from "@lodestory/sdk/tauri-invoke";
 import {convertFileSrc, isTauri} from "@tauri-apps/api/core";
 import {createElement, type ComponentType, type ReactNode} from "react";
 import {flushSync} from "react-dom";
@@ -193,7 +194,7 @@ function stageNavigation(navigation: NavigationLayoutService, ErrorBoundary: Loc
   };
 }
 
-function text(error: unknown) {return error instanceof Error ? error.message : String(error);}
+function text(error: unknown) {return getTauriErrorMessage(error) ?? String(error);}
 function assetUrl(id: string, revision: string, path: string) {
   return `${convertFileSrc(id, "lodestory-plugin")}/${revision}/${path.split("/").map(encodeURIComponent).join("/")}`;
 }

@@ -9,7 +9,7 @@ describe("Timeline event search", () => {
     try {
       await browser.waitUntil(() => browser.execute(() => !!window.__lodestoryLifecycleTest), {timeout: 10000});
       const project = await browser.execute(async parentPath => {
-        const {project} = await window.__TAURI__.core.invoke("create_project", {parentPath, name: "事件定位"});
+        const {project} = await window.__lodestoryLifecycleTest.invokeBackend("create_project", {parentPath, name: "事件定位"});
         return project;
       }, parent);
       const lists = path.join(project.path, ".lodestory/outline-design/timelines");

@@ -1,9 +1,9 @@
+import {tauriInvokeKey} from "@lodestory/sdk/tauri-invoke";
 import {isTauri} from "@tauri-apps/api/core";
 import type {Plugin} from "@lodestory/sdk";
 import {configKey} from "@lodestory/sdk/config";
-import type {SettingsOverrides} from "../../platform/appSettings";
 import {pluginsReady} from "../../plugin-core";
-import {createBrowserConfigPersistence, createDesktopConfigPersistence} from "./configPersistence";
+import {createBrowserConfigPersistence, createDesktopConfigPersistence, type SettingsOverrides} from "./configPersistence";
 import {createConfigStore, equalValue} from "./configStore";
 import applicationConfig from "./config.json";
 
@@ -11,10 +11,10 @@ import applicationConfig from "./config.json";
 export function createConfigPlugin(): Plugin {
     let cleanup: (() => Promise<void>) | undefined;
     return {
-        id: "config", version: "0.1.0", requires: [], provides: [configKey],
+        id: "config", version: "0.1.0", requires: [tauriInvokeKey], provides: [configKey],
         async activate(context) {
             const desktop = isTauri();
-            const persistence = desktop ? createDesktopConfigPersistence() : createBrowserConfigPersistence();
+            const persistence = desktop ? createDesktopConfigPersistence(context.get(tauriInvokeKey)) : createBrowserConfigPersistence();
             let saved: SettingsOverrides = {};
             try {
                 saved = await persistence.read();

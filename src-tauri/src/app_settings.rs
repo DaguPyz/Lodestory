@@ -1,3 +1,4 @@
+use crate::command_error::TauriCommandError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::{
@@ -9,8 +10,11 @@ use tauri::{AppHandle, State};
 
 const SCHEMA_VERSION: u32 = 1;
 
-fn settings_write_error(error: io::Error) -> String {
-    format!("无法保存 settings.json：{error}")
+fn settings_write_error(error: io::Error) -> TauriCommandError {
+    TauriCommandError::new(
+        "SETTINGS_WRITE_FAILED",
+        format!("无法保存 settings.json：{error}"),
+    )
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -55,7 +59,7 @@ impl AppSettings {
         Self { directory }
     }
 
-    fn read(&self) -> Result<SettingsSnapshot, String> {
+    fn read(&self) -> Result<SettingsSnapshot, TauriCommandError> {
         let file = match File::open(self.directory.join("settings.json")) {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -64,12 +68,22 @@ impl AppSettings {
                     document: SettingsDocument::default(),
                 });
             }
-            Err(error) => return Err(format!("无法读取 settings.json：{error}")),
+            Err(error) => {
+                return Err(TauriCommandError::new(
+                    "SETTINGS_READ_FAILED",
+                    format!("无法读取 settings.json：{error}"),
+                ))
+            }
         };
-        let document: SettingsDocument = serde_json::from_reader(BufReader::new(file))
-            .map_err(|_| "settings.json 格式无效。".to_string())?;
+        let document: SettingsDocument =
+            serde_json::from_reader(BufReader::new(file)).map_err(|_| {
+                TauriCommandError::new("SETTINGS_INVALID_FORMAT", "settings.json 格式无效。")
+            })?;
         if document.schema_version != SCHEMA_VERSION {
-            return Err("settings.json 的版本不受支持。".into());
+            return Err(TauriCommandError::new(
+                "SETTINGS_UNSUPPORTED_VERSION",
+                "settings.json 的版本不受支持。",
+            ));
         }
         Ok(SettingsSnapshot {
             exists: true,
@@ -77,7 +91,7 @@ impl AppSettings {
         })
     }
 
-    fn lock(&self) -> Result<File, String> {
+    fn lock(&self) -> Result<File, TauriCommandError> {
         fs::create_dir_all(&self.directory).map_err(settings_write_error)?;
         let lock = OpenOptions::new()
             .create(true)
@@ -93,13 +107,17 @@ impl AppSettings {
     fn stage_document(
         &self,
         document: &SettingsDocument,
-    ) -> Result<tempfile::NamedTempFile, String> {
+    ) -> Result<tempfile::NamedTempFile, TauriCommandError> {
         let mut temporary = tempfile::Builder::new()
             .prefix(".settings-")
             .tempfile_in(&self.directory)
             .map_err(settings_write_error)?;
-        serde_json::to_writer_pretty(&mut temporary, document)
-            .map_err(|error| format!("无法编码 settings.json：{error}"))?;
+        serde_json::to_writer_pretty(&mut temporary, document).map_err(|error| {
+            TauriCommandError::new(
+                "SETTINGS_WRITE_FAILED",
+                format!("无法编码 settings.json：{error}"),
+            )
+        })?;
         temporary.write_all(b"\n").map_err(settings_write_error)?;
         temporary
             .as_file()
@@ -108,9 +126,12 @@ impl AppSettings {
         Ok(temporary)
     }
 
-    fn commit(&self, mut next: SettingsDocument) -> Result<SettingsCommit, String> {
+    fn commit(&self, mut next: SettingsDocument) -> Result<SettingsCommit, TauriCommandError> {
         if next.schema_version != SCHEMA_VERSION {
-            return Err("settings.json 的版本不受支持。".into());
+            return Err(TauriCommandError::new(
+                "SETTINGS_UNSUPPORTED_VERSION",
+                "settings.json 的版本不受支持。",
+            ));
         }
         let _lock = self.lock()?;
         let current = self.read()?;
@@ -126,11 +147,9 @@ impl AppSettings {
                 snapshot: current,
             });
         }
-        next.revision = current
-            .document
-            .revision
-            .checked_add(1)
-            .ok_or("设置版本号超出范围。")?;
+        next.revision = current.document.revision.checked_add(1).ok_or_else(|| {
+            TauriCommandError::new("SETTINGS_REVISION_OVERFLOW", "设置版本号超出范围。")
+        })?;
         self.stage_document(&next)?
             .persist(self.directory.join("settings.json"))
             .map_err(|error| settings_write_error(error.error))?;
@@ -142,7 +161,9 @@ impl AppSettings {
 }
 
 #[tauri::command]
-pub fn read_app_settings(settings: State<'_, AppSettings>) -> Result<SettingsSnapshot, String> {
+pub fn read_app_settings(
+    settings: State<'_, AppSettings>,
+) -> Result<SettingsSnapshot, TauriCommandError> {
     settings.read()
 }
 
@@ -150,12 +171,12 @@ pub fn read_app_settings(settings: State<'_, AppSettings>) -> Result<SettingsSna
 pub async fn commit_app_settings(
     app: AppHandle,
     document: SettingsDocument,
-) -> Result<SettingsCommit, String> {
+) -> Result<SettingsCommit, TauriCommandError> {
     use tauri::Manager;
 
     tauri::async_runtime::spawn_blocking(move || app.state::<AppSettings>().commit(document))
         .await
-        .map_err(|_| "保存设置的任务已中断。".to_string())?
+        .map_err(|_| TauriCommandError::new("SETTINGS_WRITE_FAILED", "保存设置的任务已中断。"))?
 }
 
 #[cfg(test)]
@@ -189,7 +210,11 @@ mod tests {
         let settings = AppSettings::new(directory.path().to_owned());
         let path = directory.path().join("settings.json");
         fs::write(&path, "{broken").unwrap();
-        assert!(settings.commit(SettingsDocument::default()).is_err());
+        let error = settings.commit(SettingsDocument::default()).unwrap_err();
+        assert_eq!(
+            serde_json::to_value(error).unwrap(),
+            json!({"code": "SETTINGS_INVALID_FORMAT", "message": "settings.json 格式无效。"})
+        );
         assert_eq!(fs::read_to_string(path).unwrap(), "{broken");
     }
 }

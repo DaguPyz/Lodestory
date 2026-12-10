@@ -1,4 +1,5 @@
-import {invoke, isTauri} from "@tauri-apps/api/core";
+import {isTauri} from "@tauri-apps/api/core";
+import {getTauriErrorMessage, tauriInvokeKey, type TauriInvokeService} from "@lodestory/sdk/tauri-invoke";
 import type {Plugin} from "@lodestory/sdk";
 import {NativeBackendInitializationError, nativeProcessLoaderKey, type JsonValue, type NativeProcessInstance, type NativeProcessLoader, type NativeProcessRequest, type NativeProcessResponse} from "@lodestory/sdk/native-process-loader";
 
@@ -11,16 +12,18 @@ export type ProcessBridge = {
   abortStart(id: string): Promise<void>;
 };
 
-const desktopBridge: ProcessBridge = {
-  start(entry) {
-    if (!isTauri()) return Promise.reject(new Error("独立程序后端只能在桌面应用中启动。"));
-    return invoke("native_process_start", {entry});
-  },
-  read(id) { return invoke("native_process_read", {id}); },
-  write(id, line) { return invoke("native_process_write", {id, line}); },
-  wait(id) { return invoke("native_process_wait", {id}); },
-  abortStart(id) { return invoke("native_process_abort_start", {id}); },
-};
+function createDesktopBridge(ti: TauriInvokeService): ProcessBridge {
+  return {
+    start(entry) {
+      if (!isTauri()) return Promise.reject(new Error("独立程序后端只能在桌面应用中启动。"));
+      return ti.invoke("native_process_start", {entry});
+    },
+    read(id) { return ti.invoke("native_process_read", {id}); },
+    write(id, line) { return ti.invoke("native_process_write", {id, line}); },
+    wait(id) { return ti.invoke("native_process_wait", {id}); },
+    abortStart(id) { return ti.invoke("native_process_abort_start", {id}); },
+  };
+}
 
 type Pending = {promise: Promise<NativeProcessResponse>; resolve(value: NativeProcessResponse): void; reject(reason: Error): void};
 const TIMEOUT_MS = 30_000;
@@ -29,7 +32,7 @@ const TIMEOUT_MS = 30_000;
 class ShutdownRejectedError extends Error {}
 
 function asError(value: unknown): Error {
-  return value instanceof Error ? value : new Error(typeof value === "string" ? value : "后端通信失败。");
+  return value instanceof Error ? value : new Error(getTauriErrorMessage(value) ?? "后端通信失败。");
 }
 
 function timeout<T>(promise: Promise<T>, message: string): Promise<T> {
@@ -148,7 +151,7 @@ async function openInstance(bridge: ProcessBridge, entry: string, onClosed: (ins
   return instance;
 }
 
-export function createNativeProcessLoaderPlugin(bridge: ProcessBridge = desktopBridge): Plugin {
+export function createNativeProcessLoaderPlugin(customBridge?: ProcessBridge): Plugin {
   let active = false;
   let stopping = false;
   const instances = new Set<NativeProcessInstance>();
@@ -156,9 +159,10 @@ export function createNativeProcessLoaderPlugin(bridge: ProcessBridge = desktopB
   return {
     id: "native-process-loader",
     version: "0.1.0",
-    requires: [],
+    requires: customBridge ? [] : [tauriInvokeKey],
     provides: [nativeProcessLoaderKey],
     activate(context) {
+      const bridge = customBridge ?? createDesktopBridge(context.get(tauriInvokeKey));
       active = true;
       stopping = false;
       const loader: NativeProcessLoader = {

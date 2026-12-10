@@ -1,4 +1,5 @@
-import {invoke, isTauri} from "@tauri-apps/api/core";
+import {isTauri} from "@tauri-apps/api/core";
+import {getTauriErrorMessage, tauriInvokeKey} from "@lodestory/sdk/tauri-invoke";
 import type {Plugin} from "@lodestory/sdk";
 import {backgroundTasksKey, type BackgroundTaskFallback, type BackgroundTasks} from "@lodestory/sdk/background-tasks";
 
@@ -7,9 +8,10 @@ export function createBackgroundTasksPlugin(): Plugin {
   return {
     id: "background-tasks",
     version: "0.1.0",
-    requires: [],
+    requires: [tauriInvokeKey],
     provides: [backgroundTasksKey],
     activate(context) {
+      const ti = context.get(tauriInvokeKey);
       let alive = true;
       const fallbacks = new Map<string, BackgroundTaskFallback>();
       const service: BackgroundTasks = {
@@ -23,11 +25,11 @@ export function createBackgroundTasksPlugin(): Plugin {
           let result: Uint8Array;
           if (isTauri()) {
             try {
-              const buffer = await invoke<ArrayBuffer>("run_background_task", {name, input});
+              const buffer = await ti.invoke<ArrayBuffer>("run_background_task", {name, input});
               if (!(buffer instanceof ArrayBuffer)) throw new Error("后台任务返回了无效数据。");
               result = new Uint8Array(buffer);
             } catch (error) {
-              throw error instanceof Error ? error : new Error(typeof error === "string" ? error : "后台任务执行失败。");
+              throw error instanceof Error ? error : new Error(getTauriErrorMessage(error) ?? "后台任务执行失败。");
             }
           } else {
             const fallback = fallbacks.get(name);

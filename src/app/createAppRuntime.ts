@@ -8,6 +8,8 @@ export type AppRuntime = {
   get<T>(key: ServiceKey<T>): T;
   /** 停用单个无依赖者的插件；检查或界面撤回失败时保留该插件。 */
   unmount(id: string): Promise<void>;
+  /** 整组停用，组外仍有依赖者时拒绝。 */
+  unmountGroup(ids: readonly string[]): Promise<void>;
   /** 卸载本次启动的插件；并发调用共享结果，准备失败后可重试。 */
   stop(): Promise<void>;
 };
@@ -25,9 +27,17 @@ export async function createAppRuntime(plugins: readonly Plugin[]): Promise<AppR
           if (!started || stopping) return Promise.reject(new Error("Plugin runtime is not available."));
           return core.mount(plugin);
         },
+        mountAll(plugins: readonly Plugin[]) {
+          if (!started || stopping) return Promise.reject(new Error("Plugin runtime is not available."));
+          return core.mountAll(plugins);
+        },
         unmount(id: string) {
           if (!started || stopping) return Promise.reject(new Error("Plugin runtime is not available."));
           return core.unmount(id);
+        },
+        unmountGroup(ids: readonly string[]) {
+          if (!started || stopping) return Promise.reject(new Error("Plugin runtime is not available."));
+          return core.unmountGroup(ids);
         },
         getPluginVersion(id: string) {
           return core.getPluginVersion(id);
@@ -45,6 +55,10 @@ export async function createAppRuntime(plugins: readonly Plugin[]): Promise<AppR
     unmount(id: string) {
       if (stopping) return Promise.reject(new Error("Application stopping or already stopped; plugin removal is unavailable."));
       return core.unmount(id);
+    },
+    unmountGroup(ids: readonly string[]) {
+      if (stopping) return Promise.reject(new Error("Application stopping or already stopped; plugin removal is unavailable."));
+      return core.unmountGroup(ids);
     },
     stop() {
       if (!stopping) {

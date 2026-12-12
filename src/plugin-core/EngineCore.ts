@@ -2,6 +2,7 @@ import {CapabilityRegistry} from "./CapabilityRegistry";
 import type {Plugin, PluginContext, PluginStopParticipant, PluginStopScope, CapabilityKey, ServiceKey, EventKey, EventListener} from "@lodestory/sdk";
 import {preparePlugin, sortPlugins, type PluginPlan} from "./PluginPlan";
 import {EventBus} from "./EventBus";
+import {RuntimeAccess} from "./RuntimeAccess";
 import {pluginsReady} from "./runtimeEvents";
 
 /** 已激活插件的记录，供 EngineCore 在卸载时执行停用和上下文清理。 */
@@ -12,6 +13,7 @@ type MountedPlugin = {
   /** 使上下文失效，阻止卸载后继续操作能力或订阅、发布事件。 */
   revokeContext(): void;
   participants: StopRegistration[];
+  runtime?: RuntimeAccess;
 };
 
 type StopRegistration = {participant: PluginStopParticipant; active: boolean; prepared: PluginStopScope | undefined; withdrawn: boolean};
@@ -31,8 +33,8 @@ export class EngineCore {
     private readonly mounted = new Map<string, MountedPlugin>();
     /** 标记正在挂载或卸载的插件，避免同一插件的生命周期操作重叠。 */
     private readonly busy = new Set<string>();
-    /** 使用者 → 提供者；激活、失败清理和停用期间也保留依赖，防止提供者提前卸载。 */
-    private readonly dependencies = new Map<string, ReadonlySet<string>>();
+    /** 使用者 → 两类依赖的提供者。只要使用者仍在运行，就不能单独卸载提供者。 */
+    private readonly dependencies = new Map<string, Set<string>>();
     /** 批量装配、初次启动或停用独占生命周期操作，直到执行或失败清理全部结束。 */
     private batchOperation: "mounting" | "starting" | "unmounting" | undefined;
     /** A single stop also excludes other lifecycle mutations until its UI withdrawal completes. */
@@ -101,28 +103,38 @@ export class EngineCore {
         for (const plan of plans) this.checkPluginAvailable(plan.id);
         const ordered = sortPlugins(plans, key => this.capabilityRegistry.getOwnerId(key));
         const mountedIds: string[] = [];
-        for (const plan of ordered) {
-            try {
-                await this.mountPrepared(plan);
+        let currentId = "";
+        try {
+            for (const plan of ordered) {
+                currentId = plan.id;
+                await this.mountPrepared(plan, true);
                 mountedIds.push(plan.id);
                 this.hasMountedPlugins = true;
-            } catch (activationError) {
-                const rollbackErrors = await this.unmountBatch(mountedIds);
-                if (rollbackErrors.length) {
-                    throw new PluginBatchActivationError(plan.id, activationError, rollbackErrors);
-                }
-                throw activationError;
             }
+            // 晚激活的提供者此时已提交。整批绑定成功前，任何一个插件都不能提前访问。
+            for (const plan of ordered) {
+                currentId = plan.id;
+                this.bindProviders(plan.id, plan.runtimeRequires, this.dependencies.get(plan.id)!);
+            }
+            for (const id of mountedIds) this.mounted.get(id)!.runtime?.open();
+            return mountedIds;
+        } catch (activationError) {
+            const rollbackErrors = await this.unmountBatch(mountedIds);
+            if (rollbackErrors.length) {
+                throw new PluginBatchActivationError(currentId, activationError, rollbackErrors);
+            }
+            throw activationError;
         }
-        return mountedIds;
     }
 
     /** 按本批次激活顺序逆序清理，并在失败时继续处理其余插件。 */
     private async unmountBatch(mountedIds: readonly string[]): Promise<{pluginId: string; error: unknown}[]> {
+        // 正常停用和启动回滚共用这条路径。整批先关闭调用入口，全部结束后才释放第一个提供者。
+        await Promise.all(mountedIds.map(id => this.mounted.get(id)!.runtime?.close()));
         const cleanupErrors: {pluginId: string; error: unknown}[] = [];
         for (const id of [...mountedIds].reverse()) {
             try {
-                await this.unmountPlugin(id);
+                await this.deactivatePlugin(id);
             } catch (error) {
                 cleanupErrors.push({pluginId: id, error});
             }
@@ -141,9 +153,8 @@ export class EngineCore {
         }
     }
 
-    private async mountPrepared({id, version, plugin, requires, provides}: PluginPlan): Promise<void> {
-        const owners = new Set<string>();
-        for (const key of requires) {
+    private bindProviders(id: string, keys: ReadonlySet<CapabilityKey>, owners: Set<string>): void {
+        for (const key of keys) {
             const ownerId = this.capabilityRegistry.getOwnerId(key);
             if (ownerId === undefined) {
                 throw new Error(`Plugin '${id}' requires service '${key}', which is not registered.`);
@@ -151,9 +162,18 @@ export class EngineCore {
             if (this.busy.has(ownerId)) {
                 throw new Error(`Plugin '${id}' requires service '${key}' from plugin '${ownerId}', which is changing state.`);
             }
-            owners.add(ownerId);
+            if (ownerId !== id) owners.add(ownerId);
         }
+    }
 
+    private async mountPrepared({id, version, plugin, requires, runtimeRequires, provides}: PluginPlan, batch = false): Promise<void> {
+        const owners = new Set<string>();
+        this.bindProviders(id, requires, owners);
+        const runtime = runtimeRequires.size ? new RuntimeAccess(id) : undefined;
+        if (runtime && !batch) {
+            // 单独挂载时，除自身提供的功能之外，所有运行时依赖都必须已经存在。
+            this.bindProviders(id, new Set([...runtimeRequires].filter(key => !provides.has(key))), owners);
+        }
         if (this.stopInProgress) throw new Error("Cannot mount a plugin while another plugin is being unmounted.");
 
         this.busy.add(id);
@@ -205,6 +225,9 @@ export class EngineCore {
             },
             get: <T>(key: ServiceKey<T>): T => {
                 checkContext();
+                if (runtime && runtimeRequires.has(key)) {
+                    return runtime.get(key, () => this.capabilityRegistry.get(key));
+                }
                 if (!requires.has(key) && !provides.has(key)) {
                     throw new Error(`Plugin '${id}' cannot get undeclared service '${key}'.`);
                 }
@@ -257,10 +280,11 @@ export class EngineCore {
             pending.clear();
             activated = true;
             this.mounted.set(id, {
-                plugin, version, participants, revokeContext: () => {
+                plugin, version, participants, runtime, revokeContext: () => {
                     contextActive = false;
                 }
             });
+            if (!batch) runtime?.open();
         } catch (activationError) {
             let cleanupError: unknown;
             let cleanupFailed = false;
@@ -288,23 +312,36 @@ export class EngineCore {
     /** 停用插件；即使停用逻辑失败，也会撤销能力和订阅并使旧 context 失效。 */
     async unmount(id: string): Promise<void> {
         this.checkBatchInactive();
-        if (this.busy.size) {
-            if (this.busy.has(id)) throw new Error(`Plugin '${id}' is changing state.`);
-            const dependents = [...this.dependencies].filter(([, owners]) => owners.has(id)).map(([dependent]) => `'${dependent}'`);
-            if (dependents.length) throw new Error(`Plugin '${id}' cannot be unmounted; required by plugins: ${dependents.join(", ")}.`);
-            throw new Error(`Cannot unmount plugin while plugins are changing state: ${[...this.busy].map(changing => `'${changing}'`).join(", ")}.`);
-        }
+        if (this.busy.has(id)) throw new Error(`Plugin '${id}' is changing state.`);
+        this.checkDependents(new Set([id]));
+        if (this.busy.size) throw new Error(`Cannot unmount plugin while plugins are changing state: ${[...this.busy].map(changing => `'${changing}'`).join(", ")}.`);
         if (this.stopInProgress) throw new Error("Cannot unmount plugin while another plugin is changing state.");
+        const entry = this.mounted.get(id);
+        if (!entry) throw new Error(`Plugin '${id}' is not mounted.`);
         this.stopInProgress = true;
+        this.busy.add(id);
         try {
-            await this.unmountPlugin(id, true);
+            await this.runStopHooks([[id, entry]], "plugin");
+            await entry.runtime?.close();
+            await this.deactivatePlugin(id);
         } finally {
+            this.busy.delete(id);
             this.stopInProgress = false;
         }
     }
 
+    /** 只停用显式选中的插件。循环依赖必须整组传入，不自动连带停用其他插件。 */
+    async unmountGroup(ids: readonly string[]): Promise<void> {
+        if (!Array.isArray(ids) || !ids.length) throw new Error("A plugin group must contain at least one plugin ID.");
+        await this.stopBatch(new Set(ids));
+    }
+
     /** 按实际激活顺序逆序停用所有插件；清理失败仍继续，最后汇总错误。 */
     async unmountAll(): Promise<void> {
+        await this.stopBatch();
+    }
+
+    private async stopBatch(group?: ReadonlySet<string>): Promise<void> {
         this.checkBatchInactive();
         if (this.stopInProgress && !this.busy.size) throw new Error("Cannot unmount plugin batch while a plugin is changing state.");
         if (this.busy.size) {
@@ -313,47 +350,47 @@ export class EngineCore {
 
         this.batchOperation = "unmounting";
         try {
-            const entries = [...this.mounted.entries()].reverse();
-            try {
-                await this.checkStop(entries, "application");
-                await this.prepareStop(entries, "application");
-                await this.withdrawStop(entries, "application");
-            } catch (error) {
-                await this.resetStopPreparation(entries, "application", error);
-                throw error;
+            if (group) {
+                for (const id of group) {
+                    if (!this.mounted.has(id)) throw new Error(`Plugin '${id}' is not mounted.`);
+                }
+                this.checkDependents(group);
             }
-            // 提供者先激活、使用者后激活，因此先停用使用者，才能安全停用提供者。
-            const cleanupErrors = await this.unmountBatch([...this.mounted.keys()]);
+            const ids = [...this.mounted.keys()].filter(id => !group || group.has(id));
+            const entries = ids.map((id): [string, MountedPlugin] => [id, this.mounted.get(id)!]).reverse();
+            await this.runStopHooks(entries, group ? "plugin" : "application");
+            const cleanupErrors = await this.unmountBatch(ids);
             if (cleanupErrors.length) throw new PluginBatchDeactivationError(cleanupErrors);
         } finally {
             this.batchOperation = undefined;
         }
     }
 
-    private async unmountPlugin(id: string, prepareStop = false): Promise<void> {
-        if (this.busy.has(id)) throw new Error(`Plugin '${id}' is changing state.`);
-        const entry = this.mounted.get(id);
-        if (!entry) throw new Error(`Plugin '${id}' is not mounted.`);
-
-        const dependents = [...this.dependencies]
-            .filter(([, owners]) => owners.has(id))
-            .map(([dependentId]) => `'${dependentId}'`);
-        if (dependents.length) {
-            throw new Error(`Plugin '${id}' cannot be unmounted; required by plugins: ${dependents.join(", ")}.`);
-        }
-
-        this.busy.add(id);
-        try {
-            if (prepareStop) {
-                await this.checkStop([[id, entry]], "plugin");
-                await this.prepareStop([[id, entry]], "plugin");
-                await this.withdrawStop([[id, entry]], "plugin");
+    private checkDependents(group: ReadonlySet<string>): void {
+        for (const id of group) {
+            const dependents = [...this.dependencies]
+                .filter(([consumer, owners]) => !group.has(consumer) && owners.has(id))
+                .map(([consumer]) => `'${consumer}'`);
+            if (dependents.length) {
+                throw new Error(`Plugin '${id}' cannot be unmounted; required by plugins: ${dependents.join(", ")}.`);
             }
+        }
+    }
+
+    private async runStopHooks(entries: readonly [string, MountedPlugin][], scope: PluginStopScope): Promise<void> {
+        try {
+            await this.checkStop(entries, scope);
+            await this.prepareStop(entries, scope);
+            await this.withdrawStop(entries, scope);
         } catch (error) {
-            await this.resetStopPreparation([[id, entry]], "plugin", error);
-            this.busy.delete(id);
+            await this.resetStopPreparation(entries, scope, error);
             throw error;
         }
+    }
+
+    /** 组外依赖已检查，且运行时调用已结束。组内相互依赖不再阻止逆序清理。 */
+    private async deactivatePlugin(id: string): Promise<void> {
+        const entry = this.mounted.get(id)!;
         try {
             await entry.plugin.deactivate?.();
         } finally {
@@ -362,7 +399,6 @@ export class EngineCore {
             this.eventBus.unregisterOwner(id);
             this.mounted.delete(id);
             this.dependencies.delete(id);
-            this.busy.delete(id);
         }
     }
 

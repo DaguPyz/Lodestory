@@ -5,8 +5,8 @@ import type {NativeProcessRequest, NativeProcessResponse} from "./native-process
 /** A plugin's own backend; both native forms use the same request and response. */
 export type PluginBackend = {call(request: NativeProcessRequest): Promise<NativeProcessResponse>};
 export type ExternalPluginOptions = {readonly backend?: PluginBackend};
-/** An external frontend supplies the lifecycle. The host reads its version from the package manifest. */
-export type ExternalPlugin = Omit<Plugin, "version">;
+/** 外部包的版本和依赖由包清单校验，现有清单只支持加载前已就绪的依赖。 */
+export type ExternalPlugin = Omit<Plugin, "version" | "runtimeRequires">;
 export type ExternalPluginStatus = {
   readonly state: "loading" | "enabled" | "disabling" | "disabled" | "uninstalling" | "error" | "stop-error" | "uninstall-error";
   readonly error?: string;

@@ -8,21 +8,28 @@ export type PluginPlan = {
     readonly version: string;
     readonly plugin: Plugin;
     readonly requires: ReadonlySet<CapabilityKey>;
+    readonly runtimeRequires: ReadonlySet<CapabilityKey>;
     readonly provides: ReadonlySet<CapabilityKey>;
 };
 
 export function preparePlugin(plugin: Plugin): PluginPlan {
-    const {id, version} = plugin;
+    const {id, version, runtimeRequires: runtimeKeys = []} = plugin;
     if (!id.trim()) throw new Error("Plugin id cannot be empty.");
     const match = typeof version === "string" ? semanticVersion.exec(version) : null;
     if (!match || match[0] !== version || match[1]?.split(".").some(part => /^0\d+$/.test(part))) {
         throw new Error(`Plugin '${id}' must declare a valid semantic version.`);
     }
+    const requires = readDeclaration(id, "requires", plugin.requires);
+    const runtimeRequires = readDeclaration(id, "runtimeRequires", runtimeKeys);
+    for (const key of runtimeRequires) {
+        if (requires.has(key)) throw new Error(`Plugin '${id}' declares service '${key}' in both requires and runtimeRequires.`);
+    }
     return {
         id,
         version,
         plugin,
-        requires: readDeclaration(id, "requires", plugin.requires),
+        requires,
+        runtimeRequires,
         provides: readDeclaration(id, "provides", plugin.provides),
     };
 }
@@ -55,12 +62,14 @@ export function sortPlugins(
     const dependents = new Map<string, string[]>();
     for (const plan of plans) {
         const requiredProviders = new Map<string, CapabilityKey>();
-        for (const key of plan.requires) {
+        for (const key of [...plan.requires, ...plan.runtimeRequires]) {
             if (getOwnerId(key) !== undefined) continue;
             const providerId = providers.get(key);
             if (providerId === undefined) {
                 throw new Error(`Plugin '${plan.id}' requires service '${key}', which has no provider.`);
             }
+            // 运行时依赖也必须有提供者，但不要求提供者先激活。
+            if (plan.runtimeRequires.has(key)) continue;
             if (!requiredProviders.has(providerId)) {
                 requiredProviders.set(providerId, key);
                 const consumers = dependents.get(providerId) ?? [];
@@ -103,7 +112,7 @@ function describeCycle(dependencies: ReadonlyMap<string, ReadonlyMap<string, Cap
 /** 后续修改插件对象或原数组不能改变本次挂载的能力约束。 */
 function readDeclaration(
     pluginId: string,
-    field: "requires" | "provides",
+    field: "requires" | "runtimeRequires" | "provides",
     keys: readonly CapabilityKey[],
 ): ReadonlySet<CapabilityKey> {
     if (!Array.isArray(keys)) {

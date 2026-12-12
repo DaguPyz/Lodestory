@@ -1,7 +1,7 @@
 import type { EventKey, EventListener } from "./EventKey.js";
 import type { CapabilityKey, ServiceKey } from "./ServiceKey.js";
 
-/** 一次停止影响单个插件，或整个运行实例。 */
+/** 单独或成组卸载使用 plugin，关闭整个运行实例使用 application。 */
 export type PluginStopScope = "plugin" | "application";
 
 /** 用户取消或拒绝了停止；调用方应保留当前窗口，不把它显示为异常。 */
@@ -53,7 +53,10 @@ export type PluginContext = {
    */
   provide<T>(key: ServiceKey<T>, value: T): void;
   /**
-   * 获取 requires 声明的依赖或本插件的能力；激活期间也能获取本插件暂存的能力。
+   * 激活期间可获取 requires 声明的依赖和本插件暂存的能力。
+   * runtimeRequires 在本批全部激活成功后开放。内核为运行时依赖提供受控访问，
+   * 停止时即使缓存了方法也无法发起新调用。异步方法应返回代表工作完成的 Promise，
+   * 内核会在撤回完成后等待这些调用结束，再停用插件。
    * @param key 要查找的能力标识。
    * @returns 与该标识关联的能力实现。
    * @throws 能力未声明、尚未注册或本插件的上下文已失效时抛错。
@@ -87,8 +90,10 @@ export type Plugin = {
   readonly id: string;
   /** 此插件自己的语义化版本。 */
   readonly version: string;
-  /** 必需的能力；挂载前须已注册，没有依赖时明确写 []。 */
+  /** 激活时必需的能力，决定激活顺序。没有依赖时明确写 []。 */
   readonly requires: readonly CapabilityKey[];
+  /** 运行时必需的能力，不参与激活排序。省略等同于 []，不能与 requires 重复。 */
+  readonly runtimeRequires?: readonly CapabilityKey[];
   /** 对外提供的能力；激活结束前须全部注册，没有提供能力时明确写 []。 */
   readonly provides: readonly CapabilityKey[];
   /**

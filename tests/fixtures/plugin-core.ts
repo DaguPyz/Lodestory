@@ -51,3 +51,21 @@ export function mountReadonlyBatch(core: EngineCore): Promise<void> {
   const plugins = [editorPlugin] as const;
   return core.mountAll(plugins);
 }
+
+export const runtimeConsumer: Plugin = {
+  id: "runtime-consumer",
+  version: "0.1.0",
+  requires: [],
+  runtimeRequires: [editorKey] as const,
+  provides: [],
+  activate(context) {
+    context.on(documentSaved, () => {
+      const text: string = context.get(editorKey).open();
+      void text;
+    });
+  },
+};
+
+export function unmountReadonlyGroup(core: EngineCore): Promise<void> {
+  return core.unmountGroup([runtimeConsumer.id, editorPlugin.id] as const);
+}

@@ -45,6 +45,7 @@ AS 提供「添加厂商」。Agent 配置插件管理厂商配置及其下的�
 - **厂商标识**。列表按厂商预设或官方 API 域名显示品牌标识，其他自定义接口使用通用图标。标识归各厂商所有。[OpenAI 品牌素材](https://openai.com/brand/) · [DeepSeek 品牌素材](https://github.com/deepseek-ai/awesome-deepseek-integration/tree/main/docs/_logo%20svg)
 - **配置型号**。型号列表显示在所属厂商的展开区。「从厂商获取」通过 AC 访问当前 API 基础地址下的 `GET /models`，支持 OpenAI 和提供兼容列表的自定义接口。用户从返回结果里勾选型号并加入当前厂商，也可手动填写模型 ID。获取失败时在该厂商下显示原因，已保存的型号保留。
 - **测试连接**。AC 用当前厂商配置向所选型号发出简短的 Responses 请求。测试结果和设为默认的操作都在对应的型号行。获取到型号后可逐个测试调用协议和权限。
+- **删除型号或厂商**。点击型号行末的垃圾桶可删除单个型号。在「配置厂商」中点击「删除厂商」会一并删除该厂商的全部型号。确认后点击「保存更改」才生效，直接关闭设置会放弃更改。若删除涉及默认模型，则清空默认选择。厂商删除保存成功后，清理本机保存的对应 API Key。
 
 首版支持 Responses API，与 `lodestory-agent-core` 直接移植的模型客户端一致。接入只提供 Chat Completions 等其他协议的服务时，由
 AC 增加对应的协议适配，AS 再开放该协议选项。 [Codex 模型协议](https://developers.openai.com/codex/config-reference)

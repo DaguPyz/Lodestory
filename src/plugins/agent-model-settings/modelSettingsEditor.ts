@@ -209,6 +209,12 @@ export function createModelSettingsEditor(config: ConfigService, access: AgentMo
         configuring: true, dirty: true, notice: null});
       return true;
     },
+    removeConnection(connectionId: string) {
+      if (disposed || snapshot.saving || snapshot.selectedId !== connectionId) return;
+      publish({...clearRequests(), connections: snapshot.connections.filter(item => item.id !== connectionId),
+        selectedId: null, configuring: false, dirty: true, notice: null,
+        defaultModel: snapshot.defaultModel?.connectionId === connectionId ? null : snapshot.defaultModel});
+    },
     setField(field: "name" | "baseUrl" | "apiKey", value: string) {
       const connection = selected();
       if (!connection || disposed || snapshot.saving || connection[field] === value) return;
@@ -239,6 +245,19 @@ export function createModelSettingsEditor(config: ConfigService, access: AgentMo
       }
       edit({...connection, models: [...connection.models, modelConfig(modelId)]});
       return true;
+    },
+    removeModel(modelConfigId: string) {
+      const connection = selected();
+      if (!connection || disposed || snapshot.saving) return;
+      const models = connection.models.filter(model => model.id !== modelConfigId);
+      if (models.length === connection.models.length) return;
+      const {defaultModel, testingModelId} = snapshot;
+      const isDefault = defaultModel?.connectionId === connection.id && defaultModel.modelConfigId === modelConfigId;
+      const testResults = new Map(snapshot.testResults);
+      testResults.delete(modelConfigId);
+      if (testingModelId === modelConfigId) cancelTest();
+      edit({...connection, models}, {defaultModel: isDefault ? null : defaultModel,
+        testingModelId: testingModelId === modelConfigId ? null : testingModelId, testResults});
     },
     async fetchModels() {
       const draft = selected();

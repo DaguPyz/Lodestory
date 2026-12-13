@@ -1,1 +1,2 @@
 - 默认用ELI5的方式和我说话，如果我要求则深入讲解
+- 项目架构设计：/Users/yinzhenpu/projects/Lodestory/文档/一切皆插件架构设计.md

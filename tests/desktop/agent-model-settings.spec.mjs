@@ -132,11 +132,15 @@ describe("Agent 模型配置", () => {
       });
       assert.ok(layout.scrollWidth <= layout.sectionWidth && layout.aboveHeading >= 0 && layout.belowProviders >= 0,
         JSON.stringify(layout));
-      await $("button=保存更改").click();
-      await browser.waitUntil(async () => (await $(".agent-model-settings-footer .agent-model-settings-notice").getText())
-        .includes("已保存模型配置"));
-
-      const saved = await browser.execute(async () => (await window.__lodestoryLifecycleTest.invokeBackend("read_app_settings")).document.overrides["agent.modelSettings"]);
+      const readSettings = () => browser.execute(async () =>
+        (await window.__lodestoryLifecycleTest.invokeBackend("read_app_settings")).document.overrides["agent.modelSettings"]);
+      const saveChanges = async () => {
+        await $("button=保存更改").click();
+        await browser.waitUntil(async () => (await $(".agent-model-settings-footer .agent-model-settings-notice").getText())
+          .includes("已保存模型配置"));
+        return readSettings();
+      };
+      const saved = await saveChanges();
       const connection = saved.connections.find(item => item.baseUrl === baseUrl);
       reference = connection?.credentialRef;
       assert.match(reference, /^cred_/);
@@ -259,6 +263,33 @@ describe("Agent 模型配置", () => {
         await browser.execute(() => document.activeElement?.blur());
         await browser.saveScreenshot(process.env.LODESTORY_PROVIDER_LOGO_SHOT);
       }
+
+      await $("button=关闭").click();
+      await $("h2=模型配置").waitForDisplayed({reverse: true});
+      await openModelSettings();
+      const deleteFirst = () => $(`button[aria-label="删除型号 ${firstModel}"]`);
+      await deleteFirst().click();
+      const description = () => $('.ui-dialog[data-ui-dialog-size="narrow"] .ui-dialog-description');
+      assert.ok((await description().getText()).includes("默认模型也将清空"));
+      await $("button=取消").click();
+      await $("button=确认删除").waitForDisplayed({reverse: true});
+      assert.equal(await $("button=保存更改").isEnabled(), false);
+      await deleteFirst().click();
+      await $("button=确认删除").click();
+      assert.equal(await deleteFirst().isExisting(), false);
+      assert.equal(await (await firstRow().$("code")).getText(), secondModel);
+      assert.deepEqual(await readSettings(), saved);
+      const afterModel = await saveChanges();
+      assert.equal(afterModel.defaultModel, null);
+      assert.deepEqual(afterModel.connections[0], {...connection, models: [connection.models[1]]});
+
+      await $("button=配置厂商").click();
+      await $("button=删除厂商").click();
+      assert.ok((await description().getText()).includes("OpenAI"));
+      await $("button=确认删除").click();
+      assert.deepEqual(await readSettings(), afterModel);
+      const afterProvider = await saveChanges();
+      assert.deepEqual(afterProvider.connections, [saved.connections[1]]);
     } finally {
       try {
         if (reference) await browser.execute(ref => window.__lodestoryLifecycleTest.invokeBackend("remove_agent_model_credential", {reference: ref}), reference);

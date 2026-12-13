@@ -1,6 +1,7 @@
 import {useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode} from "react";
+import type {AgentModel} from "@lodestory/sdk/agent-models";
 import type {I18nService, Translate} from "@lodestory/sdk/i18n";
-import {Button, Icon, SearchField, Select, TextField} from "@lodestory/ui";
+import {Button, Dialog, DialogActions, DialogClose, Icon, IconButton, SearchField, Select, TextField} from "@lodestory/ui";
 import {normalizeBaseUrl} from "./modelSettingsConfig";
 import type {ConnectionDraft, ModelSettingsEditor, Notice} from "./modelSettingsEditor";
 import "./agent-model-settings.css";
@@ -139,7 +140,9 @@ function ModelChooser({connection, editor, t, modelIds, onClose}: ProviderProps 
   </form>;
 }
 
-function ModelList({connection, editor, t, state}: ProviderProps & {state: EditorState}) {
+function ModelList({connection, editor, t, state, onRemove}: ProviderProps & {
+  state: EditorState; onRemove: (model: AgentModel) => void;
+}) {
   const id = useId();
   const [adding, setAdding] = useState(false);
   const [modelId, setModelId] = useState("");
@@ -204,6 +207,8 @@ function ModelList({connection, editor, t, state}: ProviderProps & {state: Edito
                 aria-busy={testingModelId === model.id || undefined}
                 aria-label={t("测试连接 {model}", {values: {model: model.modelId}})}
                 onClick={() => void editor.test(model.id)}>{t(testingModelId === model.id ? "测试中…" : "测试连接")}</Button>
+              <IconButton label={t("删除型号 {model}", {values: {model: model.modelId}})}
+                disabled={saving} onClick={() => onRemove(model)}><Icon name="trash" size="small"/></IconButton>
             </div>
           </div>
           {result?.tone === "error" && <Feedback notice={result} t={t}/>}
@@ -237,9 +242,19 @@ function providerBrand(connection: ConnectionDraft) {
 
 function Provider({connection, editor, t, state}: ProviderProps & {state: EditorState}) {
   const id = useId();
+  const [removing, setRemoving] = useState<AgentModel | "provider" | null>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   const expanded = state.selectedId === connection.id;
   const configuring = expanded && state.configuring;
   const name = connection.name.trim() || t("未命名厂商");
+  const deleteTitle = t(removing === "provider" ? "删除厂商" : "删除型号");
+  const clearsDefault = state.defaultModel?.connectionId === connection.id
+    && (removing === "provider" || removing?.id === state.defaultModel.modelConfigId);
+  function confirmRemoval() {
+    if (removing === "provider") editor.removeConnection(connection.id);
+    else if (removing) editor.removeModel(removing.id);
+    setRemoving(null);
+  }
   const brand = providerBrand(connection);
   const haveKey = !!connection.apiKey.trim() || editor.hasStoredKey(connection);
   const keyStatus = t(haveKey ? "API Key 已配置" : "API Key 未配置");
@@ -262,6 +277,9 @@ function Provider({connection, editor, t, state}: ProviderProps & {state: Editor
           </span>
         </button>
       </h3>
+      {configuring && <Button variant="ghost" disabled={state.saving} onClick={() => setRemoving("provider")}>
+        <Icon name="trash" size="small"/>{t("删除厂商")}
+      </Button>}
       {expanded && <Button variant="ghost" disabled={state.saving} aria-expanded={configuring}
         aria-controls={id + "-config"} onClick={editor.toggleConfiguration}>
         {t(configuring ? "收起配置" : "配置厂商")}
@@ -272,7 +290,22 @@ function Provider({connection, editor, t, state}: ProviderProps & {state: Editor
         <div id={id + "-config"} hidden={!configuring}>
           {configuring && <ConnectionFields connection={connection} editor={editor} t={t} saving={state.saving}/>}
         </div>
-        <ModelList connection={connection} editor={editor} t={t} state={state}/>
+        <ModelList connection={connection} editor={editor} t={t} state={state} onRemove={setRemoving}/>
+        <Dialog open={removing !== null} onOpenChange={open => { if (!open) setRemoving(null); }}
+          title={deleteTitle} size="narrow" initialFocus={cancel}
+          moveLabel={t("移动弹框：{title}", {values: {title: deleteTitle}})}
+          moveHint={t("拖动标题移动；方向键移动，Shift 加速，Home 居中，拖动时按 Escape 取消。")}
+          description={removing && <>
+            {removing === "provider"
+              ? t("保存更改后，将删除厂商「{name}」、旗下全部型号和本机保存的 API Key。", {values: {name}})
+              : t("保存更改后，将从「{name}」删除型号「{model}」。", {values: {name, model: removing.modelId}})}
+            {clearsDefault && <> {t("默认模型也将清空。")}</>}
+          </>}>
+          <DialogActions>
+            <DialogClose ref={cancel}>{t("取消")}</DialogClose>
+            <Button variant="danger" disabled={state.saving} onClick={confirmRemoval}>{t("确认删除")}</Button>
+          </DialogActions>
+        </Dialog>
       </>}
     </div>
   </section>;

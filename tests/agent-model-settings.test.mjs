@@ -152,3 +152,95 @@ test("model discovery is scoped to the current provider and imports only selecte
   assert.deepEqual(config.getSnapshot().connections[1].models.map(model => model.modelId), ["team-pro", "team-fast"]);
   assert.equal(config.getSnapshot().connections[1].models[0].id, second.models[0].id);
 });
+
+test("removing a model affects only its draft row until saved and keeps the provider credential", async () => {
+  const {editor, addConnection, config, credentials} = createEditorFixture();
+  const connection = addConnection("写作网关", "https://writer.test/v1", "writer-key", "writer-pro");
+  editor.addModel("writer-fast");
+  const first = connection.models[0].id;
+  editor.setDefault(first);
+  await editor.save();
+  const saved = config.getSnapshot();
+  const second = saved.connections[0].models[1].id;
+  await editor.test(first);
+  await editor.test(second);
+  editor.removeModel(second);
+  assert.deepEqual([...editor.getSnapshot().testResults.keys()], [first]);
+  assert.deepEqual(editor.getSnapshot().defaultModel, saved.defaultModel);
+  assert.equal(editor.getSnapshot().dirty, true);
+  assert.equal(config.getSnapshot(), saved);
+  editor.close();
+  assert.deepEqual(editor.getSnapshot().connections[0].models, saved.connections[0].models);
+  assert.equal(editor.getSnapshot().dirty, false);
+
+  editor.removeModel(first);
+  assert.equal(editor.getSnapshot().defaultModel, null);
+  editor.removeModel(second);
+  await editor.save();
+  assert.deepEqual(config.getSnapshot().connections, [{...saved.connections[0], models: []}]);
+  assert.equal(config.getSnapshot().defaultModel, null);
+  assert.deepEqual([...credentials.keys()], [saved.connections[0].credentialRef]);
+});
+
+test("provider removal clears its default and retires only its credential after a successful save", async () => {
+  const {editor, addConnection, config, credentials, rejectSave} = createEditorFixture();
+  const first = addConnection("写作网关", "https://writer.test/v1", "writer-key", "writer-pro");
+  editor.setDefault(first.models[0].id);
+  const second = addConnection("团队网关", "https://team.test/v1", "team-key", "writer-pro");
+  await editor.save();
+  const saved = config.getSnapshot();
+  editor.removeConnection(second.id);
+  assert.deepEqual(editor.getSnapshot().defaultModel, saved.defaultModel);
+  editor.close();
+  assert.equal(editor.getSnapshot().connections.length, 2);
+  editor.removeConnection(first.id);
+  assert.equal(editor.getSnapshot().defaultModel, null);
+  assert.equal(editor.getSnapshot().selectedId, null);
+  rejectSave(true);
+  await editor.save();
+  assert.equal(config.getSnapshot(), saved);
+  assert.equal(credentials.size, 2);
+  assert.equal(editor.getSnapshot().dirty, true);
+  rejectSave(false);
+  await editor.save();
+  assert.deepEqual(config.getSnapshot().connections, [saved.connections[1]]);
+  assert.equal(config.getSnapshot().defaultModel, null);
+  assert.deepEqual([...credentials.keys()], [saved.connections[1].credentialRef]);
+  editor.select(second.id);
+  editor.removeConnection(second.id);
+  await editor.save();
+  assert.deepEqual(config.getSnapshot().connections, []);
+  assert.equal(credentials.size, 0);
+});
+
+test("deleting a tested model or its provider ignores late results without cancelling unrelated work", async () => {
+  const {editor, access, addConnection} = createEditorFixture();
+  const connection = addConnection("写作网关", "https://writer.test/v1", "writer-key", "writer-pro");
+  editor.addModel("writer-fast");
+  const [first, second] = editor.getSnapshot().connections[0].models;
+  const pending = deferred();
+  let testSignal, catalogSignal;
+  access.testConnection = (_, signal) => { testSignal = signal; return pending.promise; };
+  access.listModels = (_, signal) => { catalogSignal = signal; return pending.promise; };
+  const catalog = editor.fetchModels();
+  const testRun = editor.test(first.id);
+  editor.removeModel(second.id);
+  assert.equal(testSignal.aborted, false);
+  editor.removeModel(first.id);
+  assert.equal(testSignal.aborted, true);
+  assert.equal(editor.getSnapshot().testingModelId, null);
+  assert.equal(catalogSignal.aborted, false);
+  pending.resolve(["writer-pro"]);
+  await Promise.all([catalog, testRun]);
+  assert.equal(editor.getSnapshot().testResults.size, 0);
+  assert.equal(editor.addCatalogModels(["writer-pro"]), true);
+
+  const nextCatalog = editor.fetchModels();
+  const nextTest = editor.test(editor.getSnapshot().connections[0].models[0].id);
+  editor.removeConnection(connection.id);
+  assert.equal(testSignal.aborted, true);
+  assert.equal(catalogSignal.aborted, true);
+  await Promise.all([nextCatalog, nextTest]);
+  assert.equal(editor.getSnapshot().catalog, null);
+  assert.equal(editor.getSnapshot().testResults.size, 0);
+});

@@ -142,8 +142,12 @@ export async function openAgentProject(projectSessionId: string, files: ProjectF
         if ((await list(directory(item.id))).some(e => e.name === "summary.json" && e.kind === "file")) {
             try {
                 const value = await read<AgentSummary>(summary(item.id));
-                if (value && Number.isInteger(value.through) && value.through > 0 && value.through <= item.count
-                    && typeof value.text === "string" && value.text.trim()) valid = value;
+                if (value && Number.isSafeInteger(value.through) && value.through >= 0 && value.through <= item.count
+                    && typeof value.text === "string" && value.text.trim()
+                    && (value.afterCallId === undefined ? value.through > 0
+                        : typeof value.afterCallId === "string" && value.afterCallId.trim() && value.through < item.count)) {
+                    valid = value;
+                }
             } catch (error) {
                 if (!(error instanceof SyntaxError)) throw error;
             }
@@ -288,6 +292,20 @@ export async function openAgentProject(projectSessionId: string, files: ProjectF
             const saved = await loadSummary(item);
             const turns = await load(id, (saved?.through ?? 0) + 1, item.count);
             session(id);
+            if (saved?.afterCallId) {
+                const first = turns[0];
+                const end = first?.messages.findIndex(m => m.type === "tool" && m.callId === saved.afterCallId && m.result);
+                if (end === undefined || end < 0) {
+                    // A partial checkpoint must refer to an actual, finished tool.
+                    // If its turn was not saved before a crash, rebuild from originals.
+                    summaries.set(id, null);
+                    const originals = await load(id, 1, item.count);
+                    session(id);
+                    return {summary: null, turns: originals.filter(t => t.status !== "running")};
+                }
+                // Keep the author's request, the uncompressed tail and all UI records.
+                turns[0] = {...first, messages: first.messages.slice(end + 1)};
+            }
             return {summary: saved, turns: turns.filter(t => t.status !== "running")};
         },
         async begin(turn) {
@@ -320,6 +338,9 @@ export async function openAgentProject(projectSessionId: string, files: ProjectF
         },
         summarize(id, turnId, value) {
             if (!live || running.get(id) !== turnId || deleting.has(id)) return;
+            const count = session(id).count;
+            if (value.through >= count || !value.text.trim() || value.through < 0
+                || !Number.isSafeInteger(value.through)) return;
             summaries.set(id, value);
             pending.set(summary(id), value);
             schedule(true);

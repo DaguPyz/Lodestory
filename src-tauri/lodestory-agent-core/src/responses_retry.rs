@@ -17,7 +17,7 @@ pub(crate) async fn handle_response_stream_error(
     silent: bool,
 ) -> Result<(), Failure> {
     let retry_count = retry_state.retries.saturating_add(1);
-    if !err.retryable {
+    if err.kind != super::FailureKind::Transient {
         return Err(err);
     }
     let max_retries = 2;

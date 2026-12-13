@@ -15,13 +15,15 @@ export type PanelState = {
   view: "chat" | "list" | "memory"; visible: boolean; show(open: boolean): void; refresh(): void; revision(): number; subscribe(fn: () => void): () => void;
 };
 type Action = {type: "rename" | "delete"; session: AgentSession} | {type: "memory"; index?: number};
-const status = (turn: AgentTurn) => {
+const status = (turn: AgentTurn, compacting = false) => {
+  if (compacting) return "正在压缩上下文…";
   const last = turn.messages[turn.messages.length - 1];
   if (turn.status !== "running") return {cancelled: "已停止", interrupted: "已中断", failed: turn.error ?? "生成失败", completed: ""}[turn.status];
   return last?.type === "tool" && !last.result ? last.change ? "等待确认" : "工具执行中" : last?.type === "text" ? "生成中" : "思考中";
 };
 
-function Transcript({turn, core, remember, retry, report}: {
+function Transcript({turn, core, remember, retry, report, compacting}: {
+  compacting: boolean;
   turn: AgentTurn; core: AgentCoreService; remember(text: string): void; retry?: () => void; report(text: string): void;
 }) {
   const retryInline = turn.messages[turn.messages.length - 1]?.type === "text" && turn.status === "completed";
@@ -55,7 +57,7 @@ function Transcript({turn, core, remember, retry, report}: {
           </div>
         </>}
       </section>)}
-    {!retryInline && <div className="agent-row"><small role="status">{status(turn)}</small>
+    {!retryInline && <div className="agent-row"><small role="status">{status(turn, compacting)}</small>
       {retry && <Button variant="ghost" onClick={retry}>重新生成</Button>}</div>}
   </article>;
 }
@@ -81,7 +83,8 @@ export function AgentPanel({panel, layer, active}: {panel: PanelState; layer?: H
   const selected = session ? session.model : draft.selection ?? settings.defaultModel;
   const connection = choices.find(c => c.id === (draft.connection ?? selected?.connectionId));
   const model = connection?.id === selected?.connectionId ? connection?.models.find(m => m.id === selected?.modelConfigId) : null;
-  const running = panel.pending.get(key)?.turn;
+  const pending = panel.pending.get(key);
+  const running = pending?.turn;
   const last = state.turns[state.turns.length - 1];
   const changedProvider = connection && (last ? last.model.connectionId !== connection.id : state.memory.length > 0 && settings.defaultModel?.connectionId !== connection.id);
   const waiting = [...panel.pending.values()].some(e => status(e.turn) === "等待确认");
@@ -173,7 +176,7 @@ export function AgentPanel({panel, layer, active}: {panel: PanelState; layer?: H
             <Button disabled={busy} variant="ghost" onClick={() => void run(async () => { await project.select(s.id); setView("chat"); })}>
               <span>{s.title}</span>
             </Button>
-            <small>{panel.pending.has(s.id) ? status(panel.pending.get(s.id)!.turn) : panel.unread.has(s.id) ? "新回复" : ""}</small>
+            <small>{panel.pending.has(s.id) ? status(panel.pending.get(s.id)!.turn, panel.pending.get(s.id)?.type === "compacting") : panel.unread.has(s.id) ? "新回复" : ""}</small>
             <IconButton label="重命名" onClick={() => { setAction({type: "rename", session: s}); setEdit(s.title); }}><Icon name="pencil"/></IconButton>
             <IconButton label="删除会话" onClick={() => setAction({type: "delete", session: s})}><Icon name="trash"/></IconButton>
           </div>)}
@@ -195,6 +198,7 @@ export function AgentPanel({panel, layer, active}: {panel: PanelState; layer?: H
             <p>选中正文或右键点击人物、章节，选择「添加到 AI 会话」即可引用。</p>
           </div>}
           {state.turns.map(turn => <Transcript key={turn.id} turn={turn} core={core} report={setNotice}
+            compacting={pending?.turnId === turn.id && pending.type === "compacting"}
             remember={text => remember(text)} retry={!running && model && !busy ? () => send(turn) : undefined}/>)}
         </div>
         <footer>

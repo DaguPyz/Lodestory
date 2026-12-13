@@ -5,7 +5,7 @@ import type {AgentReference, AgentTurn} from "./agent-context.js";
 
 export type AgentTurnEvent = AgentScope & {
   turnId: string;
-  type: "started" | "delta" | "retry" | "tool" | "approval" | "result" | "usage" | "completed" | "failed" | "cancelled";
+  type: "started" | "compacting" | "compacted" | "delta" | "retry" | "tool" | "approval" | "result" | "usage" | "completed" | "failed" | "cancelled";
   turn: AgentTurn;
   delta?: string;
   callId?: string;

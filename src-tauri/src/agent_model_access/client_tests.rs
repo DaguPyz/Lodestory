@@ -170,7 +170,7 @@ async fn chat_tool_stream_preserves_provider_continuation_but_never_displays_it(
     let server = thread::spawn(move || {
         let first = [
             json!({"choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"provider-only"}}]}),
-            json!({"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"lookup-1","type":"function","function":{"name":"lookupAsset","arguments":"{\"name\":"}}]}}]}),
+            json!({"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"lookup-1","type":"function","function":{"name":"queryAssets","arguments":"{\"name\":"}}]}}]}),
             json!({"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"林舟\"}"}}]},"finish_reason":"tool_calls"}]}),
         ].iter().map(|v|format!("data: {v}\n\n")).collect::<String>()+"data: [DONE]\n\n";
         let mut requests = Vec::new();
@@ -195,7 +195,7 @@ async fn chat_tool_stream_preserves_provider_continuation_but_never_displays_it(
     .unwrap();
     let host = ToolHost(Mutex::new(vec![]));
     let input = serde_json::from_value(json!({"preferences":"","memory":[],"history":{"turns":[]},"prompt":"查询林舟","limit":32768,
-        "tools":[{"name":"lookupAsset","description":"查找人物","parameters":{"type":"object","properties":{"name":{"type":"string"}}}}]})).unwrap();
+        "tools":[{"name":"queryAssets","description":"查找人物","parameters":{"type":"object","properties":{"name":{"type":"string"}}}}]})).unwrap();
     run_turn(&model, &host, input).await.unwrap();
     let requests = server.join().unwrap();
     let messages = requests[1]["messages"].as_array().unwrap();
@@ -208,4 +208,48 @@ async fn chat_tool_stream_preserves_provider_continuation_but_never_displays_it(
     assert!(!json!(*host.0.lock().unwrap())
         .to_string()
         .contains("provider-only"));
+}
+
+#[test]
+fn only_explicit_context_errors_trigger_compaction() {
+    for (status, body, kind) in [
+        (
+            400,
+            json!({"code":"context_length_exceeded"}),
+            FailureKind::ContextOverflow,
+        ),
+        (
+            200,
+            json!({"message":"Your input exceeds the context window of this model."}),
+            FailureKind::ContextOverflow,
+        ),
+        (
+            400,
+            json!({"message":"prompt is too long: 9000 tokens"}),
+            FailureKind::ContextOverflow,
+        ),
+        (
+            400,
+            json!({"message":"The input token count (10000) exceeds the maximum number of tokens allowed (9000)."}),
+            FailureKind::ContextOverflow,
+        ),
+        (
+            400,
+            json!({"code":"unsupported_parameter","message":"max_tokens is invalid"}),
+            FailureKind::Terminal,
+        ),
+        (
+            429,
+            json!({"code":"rate_limit_exceeded"}),
+            FailureKind::Transient,
+        ),
+        (
+            401,
+            json!({"message":"prompt is too long"}),
+            FailureKind::Terminal,
+        ),
+    ] {
+        let error = provider_failure(StatusCode::from_u16(status).unwrap(), Some(&body), None);
+        assert_eq!(model_failure(error, true).kind, kind);
+    }
 }

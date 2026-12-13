@@ -33,7 +33,7 @@ const eventFields = {
         type: "array",
         items: id,
         uniqueItems: true,
-        description: "关联资产的完整 ID 列表，使用 lookupAsset 查询。"
+        description: "关联资产的完整 ID 列表，使用 queryAssets 查询。"
     },
     color,
 };

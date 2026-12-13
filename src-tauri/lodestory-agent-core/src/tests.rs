@@ -110,7 +110,7 @@ fn calls(items: &[(&str, &str)]) -> Result<StreamEnd, Failure> {
 fn disconnect() -> Result<StreamEnd, Failure> {
     Err(Failure {
         message: "disconnected".into(),
-        retryable: true,
+        kind: FailureKind::Transient,
     })
 }
 
@@ -202,8 +202,234 @@ async fn local_compaction_retries_preserve_instructions_and_tool_metadata() {
     assert!(!next.contains("direct-0"));
     let events = script.events.lock().unwrap();
     assert_eq!(
-        events[0],
+        events[1],
         json!({"type":"summary","summary":{"through":1,"text":"此前摘要"}})
     );
-    assert_eq!(events[1], json!({"type":"delta","delta":"回答"}));
+    assert_eq!(events[3], json!({"type":"delta","delta":"回答"}));
+}
+
+#[test]
+fn tool_results_remain_valid_json_with_a_cursor_and_unicode() {
+    let rows: Vec<_> = (0..50)
+        .map(|id| json!({"id":id,"name":"中文".repeat(132)}))
+        .collect();
+    let value = json!({"ok":true,"value":{"assets":rows,"total":100,"nextStart":80}});
+    let page = tool_output::for_model(&value, 32768);
+    assert!(page.len().div_ceil(2) + 6 <= 32768 / 10);
+    let page: Value = serde_json::from_str(&page).unwrap();
+    let kept = page["value"]["assets"].as_array().unwrap().len();
+    assert!((1..50).contains(&kept));
+    assert_eq!(page["value"]["nextStart"], 30 + kept);
+    assert_eq!(page["value"]["assets"][0], rows[0]);
+    assert_eq!(page["truncated"], true);
+    assert_eq!(value["value"]["assets"].as_array().unwrap().len(), 50);
+
+    let text = json!({"ok":false,"error":"错\n\"😀".repeat(2000)});
+    let preview = tool_output::for_model(&text, 2048);
+    assert!(preview.len().div_ceil(2) + 6 <= 2048 / 10);
+    let preview: Value = serde_json::from_str(&preview).unwrap();
+    assert_eq!(preview["ok"], false);
+    assert_eq!(preview["truncated"], true);
+    assert!(!preview["preview"].as_str().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn previously_blocked_failed_turn_can_resume_without_replaying_its_writes() {
+    let rows: Vec<_> = (0..50)
+        .map(|n| json!({"name":n,"fields":"x".repeat(920)}))
+        .collect();
+    let history = json!([
+        {"sequence":6,"prompt":"补齐字段再创建对象","messages":[
+            {"type":"tool","name":"createAssetTemplateFields","callId":"saved","args":{"fields":[1,2,3,4,5,6,7]},
+             "result":{"ok":true,"value":{"fieldIds":["stable-id"]}}},
+            {"type":"tool","name":"queryAssets","callId":"lookup","args":{"limit":100},
+             "result":{"ok":true,"value":{"assets":rows,"total":50,"nextStart":null}}}
+        ]},
+        {"sequence":7,"prompt":"继续","messages":[]}
+    ]);
+    let mut turn = input(history, &["queryAssets"], 32768);
+    turn.history.summary = Some(Summary {
+        through: 5,
+        text: "前五回合".into(),
+        after_call_id: None,
+    });
+    turn.tools[0].description = "x".repeat(15700);
+    let script = Script::new(vec![text("继续执行")]);
+    run_turn(&script, &script, turn).await.unwrap();
+    let requests = script.requests.lock().unwrap();
+    assert_eq!(requests.len(), 1);
+    let sent = requests[0].to_string();
+    for part in [
+        "前五回合",
+        "stable-id",
+        "nextStart",
+        "truncated",
+        "当前问题",
+    ] {
+        assert!(sent.contains(part));
+    }
+    assert!(sent.len() < 30000);
+    assert!(script.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn measured_limit_compacts_within_first_turn_and_keeps_tool_group_atomic() {
+    let mut first = calls(&[("write-1", "write"), ("write-2", "write")]).unwrap();
+    first.captured_usage = Some(genai::chat::Usage {
+        total_tokens: Some(27000),
+        ..Default::default()
+    });
+    let script = Script::new(vec![
+        Ok(first),
+        text("两次写入已成功"),
+        calls(&[("write-1", "write")]),
+        text("完成"),
+    ]);
+    run_turn(&script, &script, input(json!([]), &["write"], 32768))
+        .await
+        .unwrap();
+    let requests = script.requests.lock().unwrap();
+    assert_eq!(requests.len(), 4);
+    assert!(requests[1].get("tools").is_none());
+    for id in ["write-1", "write-2"] {
+        assert_eq!(requests[1].to_string().matches(id).count(), 2);
+        assert!(!requests[2].to_string().contains(id));
+    }
+    assert!(requests[2].to_string().contains("当前问题"));
+    assert!(requests[2].to_string().contains("两次写入已成功"));
+    assert_eq!(*script.calls.lock().unwrap(), vec!["write-1", "write-2"]);
+    let events = script.events.lock().unwrap();
+    assert!(events.contains(&json!({"type":"summary","summary":{"through":0,"afterCallId":"write-2","text":"两次写入已成功"}})));
+    assert!(!events.iter().any(|e| e["delta"] == "两次写入已成功"));
+}
+
+#[tokio::test]
+async fn summary_omits_tool_budget_and_splits_a_single_oversized_turn() {
+    let history = json!([{"sequence":1,"prompt":"第一段".repeat(1550),"messages":[
+        {"type":"tool","name":"write","callId":"result-1","args":{"text":"片段".repeat(1700)},"result":{"ok":true,"value":"stable-42"}},
+        {"type":"text","text":"最后一段"}
+    ]}]);
+    let mut turn = input(history, &["write"], 4600);
+    turn.tools[0].description = "declaration".repeat(350);
+    let mut responses = vec![Err(Failure::overflow())];
+    responses.extend((0..24).map(|_| text("累计摘要")));
+    let script = Script::new(responses);
+    run_turn(&script, &script, turn).await.unwrap();
+    let requests = script.requests.lock().unwrap();
+    let (last, summaries) = requests.split_last().unwrap();
+    assert!(summaries.len() >= 4);
+    assert!(summaries[0].to_string().len() > summaries[1].to_string().len());
+    assert!(summaries[0].to_string().len() > 6000);
+    assert!(summaries
+        .iter()
+        .all(|req| req.get("tools").is_none() && !req.to_string().contains("declaration")));
+    assert!(summaries
+        .iter()
+        .any(|req| req.to_string().contains("stable-42")));
+    assert!(summaries.last().unwrap().to_string().contains("最后一段"));
+    assert!(last.to_string().contains("当前问题"));
+    assert!(last.to_string().contains("累计摘要"));
+    let events = script.events.lock().unwrap();
+    assert_eq!(events.iter().filter(|e| e["type"] == "summary").count(), 1);
+}
+
+#[tokio::test]
+async fn provider_overflow_retries_the_model_step_only_once() {
+    let script = Script::new(vec![
+        calls(&[("id", "update")]),
+        Err(Failure::overflow()),
+        text("任务进度"),
+        Err(Failure::overflow()),
+    ]);
+    let failure = run_turn(&script, &script, input(json!([]), &["update"], 32768))
+        .await
+        .unwrap_err();
+    assert_eq!(failure.kind, FailureKind::ContextOverflow);
+    assert_eq!(*script.calls.lock().unwrap(), vec!["id"]);
+    let events = script.events.lock().unwrap();
+    assert_eq!(events.iter().filter(|e| e["type"] == "retry").count(), 1);
+    assert_eq!(
+        events.iter().filter(|e| e["type"] == "compacting").count(),
+        2
+    );
+    let requests = script.requests.lock().unwrap();
+    assert_eq!(requests.len(), 4);
+    assert!(requests[3].to_string().contains("任务进度"));
+}
+
+#[tokio::test]
+async fn failed_partial_summary_never_advances_the_cursor() {
+    let script = Script::new(vec![
+        text("未完成摘要"),
+        Err(Failure::terminal("服务不可用")),
+    ]);
+    let turn = input(
+        json!([{"sequence":1,"prompt":"中文".repeat(3000),"messages":[]}]),
+        &[],
+        4000,
+    );
+    let failure = run_turn(&script, &script, turn).await.unwrap_err();
+    assert_eq!(failure.message, "服务不可用");
+    let events = script.events.lock().unwrap();
+    assert_eq!(
+        *events,
+        vec![
+            json!({"type":"compacting","active":true}),
+            json!({"type":"compacting","active":false})
+        ]
+    );
+}
+
+#[tokio::test]
+async fn large_current_reference_does_not_hide_the_instruction_or_replace_history() {
+    let script = Script::new((0..15).map(|_| text("引用要点")).collect());
+    let mut turn = input(json!([]), &[], 5000);
+    turn.references = Some("章节资料".repeat(2400));
+    run_turn(&script, &script, turn).await.unwrap();
+    let requests = script.requests.lock().unwrap();
+    let last = requests.last().unwrap().to_string();
+    assert!(last.contains("引用要点") && last.contains("当前问题"));
+    assert!(!script
+        .events
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|e| e["type"] == "summary"));
+}
+
+#[tokio::test]
+async fn a_completed_turn_at_eighty_percent_triggers_compaction_before_the_next_prompt() {
+    let mut turn = input(
+        json!([{"sequence":1,"prompt":"旧要求","messages":[{"type":"text","text":"已完成"}]}]),
+        &[],
+        10000,
+    );
+    turn.previous_usage = Some(8000);
+    let script = Script::new(vec![text("进度"), text("回答")]);
+    run_turn(&script, &script, turn).await.unwrap();
+    let requests = script.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert!(!requests[0].to_string().contains("当前问题"));
+    assert!(requests[1].to_string().contains("当前问题"));
+    assert!(!requests[1].to_string().contains("旧要求"));
+}
+
+#[tokio::test]
+async fn fresh_summary_keeps_the_most_recent_tool_step_and_aims_for_forty_percent() {
+    let mut turn = input(
+        json!([{"sequence":1,"prompt":"较早资料".repeat(1150),"messages":[]},
+        {"sequence":2,"prompt":"最近问题","messages":[{"type":"tool","name":"lookup","callId":"recent","args":{},"result":{"ok":true,"value":12}}]}]),
+        &["lookup"],
+        10000,
+    );
+    turn.prompt = "新的问题".to_owned();
+    let script = Script::new(vec![text("较早摘要"), text("答案")]);
+    run_turn(&script, &script, turn).await.unwrap();
+    let requests = script.requests.lock().unwrap();
+    assert!(!requests[0].to_string().contains("recent"));
+    assert_eq!(requests[1].to_string().matches("recent").count(), 2);
+    let events = script.events.lock().unwrap();
+    assert!(events
+        .iter()
+        .any(|e| e["type"] == "usage" && e["used"].as_u64().unwrap() < 4000));
 }

@@ -241,19 +241,19 @@ test("asset tool previews the exact change and refuses it if the author edits th
   const invoke = (name, args, authorize) => tools.service.invokeTool({...scope,
     ...tools.service.listTools(scope).find(t => t.name === name), args, turnId: "turn", callId: crypto.randomUUID(),
     signal: new AbortController().signal, authorize});
-  const found = await invoke("lookupAsset", {name: "林舟"});
-  assert.equal(found.value[0].id, id);
+  const found = await invoke("queryAssets", {name: "林舟"});
+  assert.equal(found.value.assets[0].id, id);
   assert.equal(tools.service.listTools({...scope, projectSessionId: "other"}).length, 0);
-  const args = {id, description: "新简介"};
-  const stale = await invoke("updateAssetDescription", args, async change => {
-    assert.equal(change.target, "人物 · 林舟");
-    assert.equal(change.content, "原简介\n旧简介\n\n修改为\n新简介");
+  const args = {assets: [{id, description: "新简介"}]};
+  const stale = await invoke("updateAssets", args, async change => {
+    assert.match(change.target, /人物.*修改 1 个资产/);
+    assert.match(change.content, /林舟[\s\S]*旧简介[\s\S]*修改为[\s\S]*新简介/);
     assert.ok(await store.updateAsset(id, {description: "作者修改"}));
     return true;
   });
   assert.equal(stale.ok, false);
   assert.equal(store.getSnapshot().assets[0].description, "作者修改");
-  assert.ok((await invoke("updateAssetDescription", args, async () => true)).ok);
+  assert.ok((await invoke("updateAssets", args, async () => true)).ok);
   assert.equal(store.getSnapshot().assets[0].description, "新简介");
   for (const remove of removers.reverse()) await remove();
   assert.equal(tools.service.listTools(scope).length, 0);
@@ -301,4 +301,85 @@ test("a final flush is only accepted for the current snapshot while leaving", as
   assert.equal(await files.save(path, {expected: current, data}), true);
   assert.deepEqual([...f.disk.get("/book/chat.json")], [3]);
   await control.dispose();
+});
+
+test("a mid-turn summary resumes after its last completed call, retaining the original transcript and later reply", async () => {
+  const {open, disk} = projectFixture();
+  const first = await open();
+  const chat = await first.service.create(model);
+  const tool = {type: "tool", name: "write", callId: "write-1", args: {}, result: {ok: true, value: {id: "created"}}};
+  const turn = {...pending(chat, 1), messages: [tool]};
+  await first.service.begin(turn);
+  const checkpoint = {through: 0, afterCallId: "write-1", text: "已创建"};
+  first.service.summarize(chat, turn.id, checkpoint);
+  first.service.record({...turn, status: "completed", messages: [tool, {type: "text", text: "回复"}]}, true);
+  await first.stop();
+  first.dispose();
+  const next = await open("reopen");
+  await next.ready();
+  const history = await next.service.history(chat);
+  assert.equal(history.summary.afterCallId, "write-1");
+  assert.equal(history.turns[0].input, turn.input);
+  assert.equal(history.turns[0].messages.length, 1);
+  assert.equal(history.turns[0].messages[0].text, "回复");
+  assert.equal(next.service.getSnapshot().turns[0].messages.length, 2);
+  assert.equal(next.service.getSnapshot().turns[0].messages[0].result.value.id, "created");
+  next.dispose();
+  disk.set(dir + "sessions/" + chat + "/summary.json",
+    [...Buffer.from(JSON.stringify({...checkpoint, afterCallId: "missing"}))]);
+  const last = await open("damaged");
+  await last.ready();
+  const recovered = await last.service.history(chat);
+  assert.equal(recovered.summary, null);
+  assert.equal(recovered.turns[0].messages.length, 2);
+  last.dispose();
+});
+
+test("compaction status is transient and the same approved write is protected across retries with new call IDs", async () => {
+  const {calls, services, tools, activate} = runtime();
+  const {open} = projectFixture();
+  const project = (await open()).service;
+  services.set("app/agent-context", {getProject: () => project});
+  const plugin = activate("agent-core/agentCorePlugin.ts", "createAgentCorePlugin");
+  const core = services.get("app/agent-core");
+  const events = [];
+  core.subscribe(e => events.push(e));
+  let writes = 0;
+  const remove = tools.registerTool({name: "write", parameters: schema, description: "写入", modifiesProject: true,
+    preview: () => ({target: "作者", content: "改名"}), execute: () => ++writes});
+  const sessionId = await project.create(model);
+  const start = async () => {
+    const id = await core.startTurn({sessionId, input: "创建人物"});
+    const request = calls.find(c => c.id === id);
+    return event => request.result.onmessage(event);
+  };
+  const call = callId => ({type: "tool", callId, name: "write", args: {text: "林舟"}});
+  const emit = await start();
+  emit(call("c1"));
+  await tick();
+  core.answerApproval(events.at(-1).turnId, "c1", true);
+  await tick();
+  emit({type: "compacting", active: true});
+  assert.equal(events.at(-1).type, "compacting");
+  emit({type: "summary", summary: {through: 0, afterCallId: "c1", text: "已创建林舟"}});
+  emit({type: "compacting", active: false});
+  assert.equal(events.at(-1).type, "compacted");
+  emit(call("c2"));
+  await tick();
+  assert.match(calls.at(-1).value.error, /未重复写入/);
+  emit({type: "failed", error: "连接已断开"});
+  const again = await start();
+  again(call("c3"));
+  await tick();
+  assert.match(calls.at(-1).value.error, /未重复写入/);
+  again({type: "completed"});
+  assert.equal(writes, 1);
+  assert.equal(events.filter(e => e.type === "approval").length, 1);
+  const ordinary = await start();
+  ordinary(call("c4"));
+  await tick();
+  assert.equal(events.at(-1).type, "approval");
+  await core.cancelTurn(events.at(-1).turnId);
+  await remove();
+  await plugin.deactivate();
 });

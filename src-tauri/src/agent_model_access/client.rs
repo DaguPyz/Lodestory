@@ -6,13 +6,69 @@ use genai::{
     resolver::{AuthData, Endpoint},
     Client, ModelIden, ServiceTarget,
 };
-use lodestory_agent_core::{Failure, ModelClient};
+use lodestory_agent_core::{Failure, FailureKind, ModelClient};
 use serde_json::json;
 
 pub(super) struct Model {
     client: Client,
     target: ServiceTarget,
     auth: Option<HeaderValue>,
+}
+
+// Match explicit input window failures, not output length, quota or generic 400s.
+fn context_overflow(code: Option<&str>, message: Option<&str>) -> bool {
+    if matches!(
+        code,
+        Some(
+            "context_length_exceeded"
+                | "context_window_exceeded"
+                | "prompt_too_long"
+                | "input_too_long"
+        )
+    ) {
+        return true;
+    }
+    let text = message.unwrap_or_default().to_ascii_lowercase();
+    [
+        "maximum context length",
+        "exceeds the context window",
+        "exceeds the model's context window",
+        "context length exceeded",
+        "prompt is too long",
+        "input token count exceeds",
+        "input exceeds the context window",
+        "context window exceeded",
+        "上下文长度超出",
+        "超过最大上下文长度",
+    ]
+    .iter()
+    .any(|pattern| text.contains(pattern))
+        || (text.contains("input token count") && text.contains("exceeds the maximum"))
+}
+
+fn model_failure(error: ModelRequestError, tools: bool) -> Failure {
+    if let ModelRequestError::Provider {
+        http_status: 200 | 400 | 413 | 422,
+        provider_code,
+        provider_message,
+        ..
+    } = &error
+    {
+        if context_overflow(provider_code.as_deref(), provider_message.as_deref()) {
+            return Failure::overflow();
+        }
+    }
+    let error = TauriCommandError::from(error);
+    let message = if tools && error.code == "invalid-request" {
+        "模型拒绝了请求，请检查型号是否支持工具调用。".to_owned()
+    } else {
+        error.message
+    };
+    let kind = match error.code {
+        "network" | "timeout" | "rate-limit" | "provider-error" => FailureKind::Transient,
+        _ => FailureKind::Terminal,
+    };
+    Failure { message, kind }
 }
 
 impl Model {
@@ -60,7 +116,8 @@ impl Model {
                 webc_error: webc::Error::ResponseFailedStatus { status, body, .. },
                 ..
             }
-            | Error::HttpError { status, body, .. } => {
+            | Error::HttpError { status, body, .. }
+            | Error::StreamResponseNotSse { status, body, .. } => {
                 let parsed = serde_json::from_str::<Value>(&body).ok();
                 provider_failure(
                     status,
@@ -72,14 +129,24 @@ impl Model {
                 webc_error: webc::Error::Reqwest(e),
                 ..
             } => request_error(e).into(),
-            Error::ChatResponse { body, .. } => {
-                provider_failure(StatusCode::OK, body.get("error"), self.auth.as_ref())
+            Error::ChatResponse { body, .. } => provider_failure(
+                StatusCode::OK,
+                Some(body.get("error").unwrap_or(&body)),
+                self.auth.as_ref(),
+            ),
+            // genai converts Responses response.failed into a StreamParse message.
+            Error::StreamParse { serde_error, .. }
+                if context_overflow(None, Some(&serde_error.to_string())) =>
+            {
+                provider_failure(
+                    StatusCode::OK,
+                    Some(&json!({"code":"context_length_exceeded"})),
+                    self.auth.as_ref(),
+                )
             }
             Error::WebStream { error, .. } => {
-                if let Some(e) = error.downcast_ref::<genai::Error>() {
-                    if let Some(status) = e.status() {
-                        return provider_failure(status, None, self.auth.as_ref());
-                    }
+                if let Ok(e) = error.downcast::<genai::Error>() {
+                    return self.error(*e);
                 }
                 ModelAccessError::Network.into()
             }
@@ -183,21 +250,7 @@ impl ModelClient for Model {
         let tools = request.tools.is_some();
         self.stream(request, |s| delta(s).is_ok())
             .await
-            .map_err(|err| {
-                let error = TauriCommandError::from(err);
-                let message = if tools && error.code == "invalid-request" {
-                    "模型拒绝了请求，请检查型号是否支持工具调用。".to_owned()
-                } else {
-                    error.message
-                };
-                Failure {
-                    message,
-                    retryable: matches!(
-                        error.code,
-                        "network" | "timeout" | "rate-limit" | "provider-error"
-                    ),
-                }
-            })
+            .map_err(|error| model_failure(error, tools))
     }
 }
 

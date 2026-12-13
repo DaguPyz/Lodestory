@@ -66,6 +66,15 @@ export type CreateAssetInput = Readonly<{
 
 export type CreateAssetFieldInput = Omit<AssetFieldDefinition, "order" | "status">;
 
+export type AssetPatch = Partial<Pick<CreateAssetInput, "name" | "description" | "color" | "values">>;
+export type AssetBatch =
+  | {kind: "create"; typeId: string; items: readonly Omit<CreateAssetInput, "typeId">[]}
+  | {kind: "update"; items: readonly (AssetPatch & {id: string})[]}
+  | {kind: "delete"; ids: readonly string[]}
+  | {kind: "fields"; typeId: string; fields: readonly AssetFieldDefinition[]};
+
+type PreparedBatch = {data: AssetGroupData; save(): Promise<boolean>};
+
 /** A null anchor inserts after the last active template. */
 type TemplateMove = -1 | 1 | Readonly<{beforeId: string | null}>;
 
@@ -100,10 +109,12 @@ export type AssetSchemaStore = Readonly<{
   selectType(id: string | null): boolean;
   requestTypeCreation(): boolean;
   selectAsset(id: string | null): boolean;
-  createType(input: CreateAssetTypeInput): Promise<boolean>;
+  createType(input: CreateAssetTypeInput, select?: boolean): Promise<boolean>;
+  prepareBatch(batch: AssetBatch): PreparedBatch;
+  typeRemovalProblem(id: string): string | null;
   removeType(id: string): Promise<boolean>;
   createAsset(input: CreateAssetInput): Promise<boolean>;
-  updateAsset(id: string, patch: Readonly<{name?: string; description?: string; color?: string | null; values?: Readonly<Record<string, AssetPropertyValue>>}>): Promise<boolean>;
+  updateAsset(id: string, patch: AssetPatch): Promise<boolean>;
   removeAsset(id: string): Promise<boolean>;
   updateType(id: string, patch: Readonly<{name?: string; description?: string; color?: string | null}>): Promise<boolean>;
   moveType(id: string, destination: TemplateMove): Promise<boolean>;
@@ -477,7 +488,7 @@ export function createAssetSchemaStore(files: ProjectFiles, encodeGroup?: Encode
   let mutationOperation: Promise<boolean> | null = null;
   const objectFiles = createAssetObjectFiles(files, encodeGroup);
   let groups = new Map<AssetGroupId, AssetGroupData>();
-  let pendingGroup: {id: AssetGroupId; data: AssetGroupData; template: boolean; objects: boolean} | null = null;
+  let pendingGroup: {id: AssetGroupId; data: AssetGroupData; template: boolean; objects: boolean; removingFields: boolean} | null = null;
   let acceptedGroups = new Map<AssetGroupId, AssetGroupData>();
   let acceptedTemplates = new Map<string, readonly AssetFieldDefinition[]>();
   let snapshot = buildSnapshot();
@@ -691,6 +702,21 @@ export function createAssetSchemaStore(files: ProjectFiles, encodeGroup?: Encode
       }
     };
     checkGroup();
+    async function saveObjects() {
+      const objects = objectData(data);
+      try {
+        await objectFiles.saveGroup(id, objects, existing !== undefined, checkGroup);
+      } catch (error) {
+        const buffered = objectFiles.read(id);
+        if (buffered && JSON.stringify(buffered) === JSON.stringify(objects)) acceptedGroups.set(id, buffered);
+        throw error;
+      }
+      const saved = objectFiles.read(id);
+      if (saved) acceptedGroups.set(id, saved);
+      change.objects = false;
+    }
+    // A project reopened between writes must never contain values whose definitions are gone.
+    if (change.removingFields && change.objects) await saveObjects();
     if (id !== null && change.template) {
       const shared = templateFields(data);
       try {
@@ -704,18 +730,7 @@ export function createAssetSchemaStore(files: ProjectFiles, encodeGroup?: Encode
       if (saved) acceptedTemplates.set(id, saved);
       change.template = false;
     }
-    if (change.objects) {
-      const objects = objectData(data);
-      try {
-        await objectFiles.saveGroup(id, objects, existing !== undefined, checkGroup);
-      } catch (error) {
-        const buffered = objectFiles.read(id);
-        if (buffered && JSON.stringify(buffered) === JSON.stringify(objects)) acceptedGroups.set(id, buffered);
-        throw error;
-      }
-      const saved = objectFiles.read(id);
-      if (saved) acceptedGroups.set(id, saved);
-    }
+    if (change.objects) await saveObjects();
     pendingGroup = null;
     localError = null;
     syncSharedFiles();
@@ -728,9 +743,10 @@ export function createAssetSchemaStore(files: ProjectFiles, encodeGroup?: Encode
 
   function mutateGroup(id: AssetGroupId, changes: Partial<AssetGroupData>,
     nextSelectedTypeId = selectedTypeId, nextSelectedAssetId = selectedAssetId,
-    part: "template" | "objects" = "objects"): Promise<boolean> {
+    part: "template" | "objects" | "removeFields" = "objects"): Promise<boolean> {
     if (!alive || !loaded || snapshot.blocked || snapshot.orderBlocked || mutating || templateStore.getSnapshot().saving || templateStore.getSnapshot().dirty) return Promise.resolve(false);
     if (!pendingGroup && dataFiles().some(file => file.dirty || file.saveState === "saving")) return Promise.resolve(false);
+    if (pendingGroup?.removingFields) return Promise.resolve(false);
     if (pendingGroup && pendingGroup.id !== id) {
       localError = "请先保存当前模板的修改，再编辑其他模板。";
       publish();
@@ -748,8 +764,8 @@ export function createAssetSchemaStore(files: ProjectFiles, encodeGroup?: Encode
     const previousFieldIds = new Set(before.fields.map(field => field.id));
     for (const field of next.fields) if (!previousFieldIds.has(field.id)) pendingFieldIds.add(field.id);
     for (const asset of next.assets) if (!previousAssetIds.has(asset.id)) pendingAssetIds.add(asset.id);
-    pendingGroup = {id, data: next, template: part === "template" || Boolean(pendingGroup?.template),
-      objects: part === "objects" || Boolean(pendingGroup?.objects)};
+    pendingGroup = {id, data: next, template: part !== "objects" || Boolean(pendingGroup?.template),
+      objects: part !== "template" || Boolean(pendingGroup?.objects), removingFields: part === "removeFields"};
     groups = new Map(groups).set(id, next);
     const parts = [...groups.values()];
     schema = {assets: Object.freeze(parts.flatMap(group => group.assets)), fields: Object.freeze(parts.flatMap(group => group.fields))};
@@ -871,7 +887,7 @@ export function createAssetSchemaStore(files: ProjectFiles, encodeGroup?: Encode
     return saved;
   }
 
-  function createType(input: CreateAssetTypeInput): Promise<boolean> {
+  function createType(input: CreateAssetTypeInput, select = true): Promise<boolean> {
     if (!canEdit()) return Promise.resolve(false);
     if (!isRecord(input)) {
       localError = "资产类型输入格式无效。";
@@ -913,14 +929,12 @@ export function createAssetSchemaStore(files: ProjectFiles, encodeGroup?: Encode
       publish();
       return Promise.resolve(false);
     }
-    return saveTemplates([...currentTypes(), type], type.id, {id: type.id, isNew: true});
+    return saveTemplates([...currentTypes(), type], select ? type.id : selectedTypeId, {id: type.id, isNew: true});
   }
 
-  function removeType(id: string): Promise<boolean> {
-    if (id === pendingRemoval) return retry();
-    if (!canEdit()) return Promise.resolve(false);
+  function typeRemovalProblem(id: string): string | null {
     const target = currentTypes().find(type => type.id === id);
-    if (!target) return settleNoop();
+    if (!target) return "模板不存在。";
 
     const assignedAssets = schema.assets.filter(asset => asset.typeId === id);
     const externalReferenceFields = schema.fields.filter(field => field.valueType === "reference"
@@ -940,7 +954,18 @@ export function createAssetSchemaStore(files: ProjectFiles, encodeGroup?: Encode
         });
         reasons.push(`以下字段仍以此类型为关联目标：${names.join("、")}`);
       }
-      localError = `无法删除类型“${target.name}”：${reasons.join("；")}。原数据已保留。`;
+      return `无法删除类型“${target.name}”：${reasons.join("；")}。原数据已保留。`;
+    }
+    return null;
+  }
+
+  function removeType(id: string): Promise<boolean> {
+    if (id === pendingRemoval) return retry();
+    if (!canEdit()) return Promise.resolve(false);
+    if (!currentTypes().some(type => type.id === id)) return settleNoop();
+    const problem = typeRemovalProblem(id);
+    if (problem) {
+      localError = problem;
       publish();
       return Promise.resolve(false);
     }
@@ -989,14 +1014,7 @@ export function createAssetSchemaStore(files: ProjectFiles, encodeGroup?: Encode
     }
 
     const group = groups.get(typeId) ?? emptyGroup;
-    const values: Record<string, AssetPropertyValue> = {};
-    if (typeId !== null) {
-      for (const field of group.fields) {
-        if (field.owner.kind === "type" && field.owner.id === typeId && field.status === "active" && hasOwn(field, "defaultValue")) {
-          values[field.id] = clonePropertyValue(field.defaultValue!);
-        }
-      }
-    }
+    const values = defaultValues(group);
     if (input.values) {
       for (const [fieldId, value] of Object.entries(input.values)) values[fieldId] = value;
     }
@@ -1016,7 +1034,7 @@ export function createAssetSchemaStore(files: ProjectFiles, encodeGroup?: Encode
     return mutateGroup(typeId, {assets: [...group.assets, asset]}, selectedTypeId, asset.id);
   }
 
-  function updateAsset(id: string, patch: Readonly<{name?: string; description?: string; color?: string | null; values?: Readonly<Record<string, AssetPropertyValue>>}>): Promise<boolean> {
+  function updateAsset(id: string, patch: AssetPatch): Promise<boolean> {
     if (!canEdit()) return Promise.resolve(false);
     if (!isRecord(patch) || Object.keys(patch).some(key => !["color", "description", "name", "values"].includes(key))) {
       localError = "资产修改内容包含未知字段。";
@@ -1061,17 +1079,35 @@ export function createAssetSchemaStore(files: ProjectFiles, encodeGroup?: Encode
     return mutateGroup(current.typeId, {assets});
   }
 
+  function defaultValues(group: AssetGroupData): Record<string, AssetPropertyValue> {
+    const values: Record<string, AssetPropertyValue> = {};
+    for (const field of group.fields) {
+      if (field.owner.kind === "type" && field.status === "active" && hasOwn(field, "defaultValue")) {
+        values[field.id] = clonePropertyValue(field.defaultValue!);
+      }
+    }
+    return values;
+  }
+
+  function checkReferences(ids: ReadonlySet<string>) {
+    const refs = new Set(schema.fields.filter(field => field.valueType === "reference").map(field => field.id));
+    const blockers = new Set<string>();
+    for (const asset of schema.assets) {
+      for (const [fieldId, value] of Object.entries(asset.values)) {
+        if (typeof value === "string" && value !== asset.id && ids.has(value) && refs.has(fieldId)) blockers.add(asset.name);
+      }
+    }
+    return [...blockers];
+  }
+
   function removeAsset(id: string): Promise<boolean> {
     if (!canEdit()) return Promise.resolve(false);
     const target = schema.assets.find(asset => asset.id === id);
     if (!target) return settleNoop();
 
-    const referenceFields = new Map(schema.fields.filter(field => field.valueType === "reference").map(field => [field.id, field]));
-    const blockers = schema.assets.filter(asset => asset.id !== id && Object.entries(asset.values).some(([fieldId, value]) => {
-      return value === id && referenceFields.has(fieldId);
-    }));
+    const blockers = checkReferences(new Set([id]));
     if (blockers.length > 0) {
-      localError = `无法删除资产“${target.name}”：${blockers.map(asset => `“${asset.name}”`).join("、")} 的关联属性仍引用它，请先解除关联。`;
+      localError = `无法删除资产“${target.name}”：${blockers.map(name => `“${name}”`).join("、")} 的关联属性仍引用它，请先解除关联。`;
       publish();
       return Promise.resolve(false);
     }
@@ -1081,6 +1117,80 @@ export function createAssetSchemaStore(files: ProjectFiles, encodeGroup?: Encode
     const fields = group.fields.filter(field => field.owner.kind !== "asset" || field.owner.id !== id);
     const nextSelectedAssetId = selectedAssetId === id ? schema.assets.find(asset => asset.id !== id)?.id ?? null : selectedAssetId;
     return mutateGroup(target.typeId, {fields, assets}, selectedTypeId, nextSelectedAssetId);
+  }
+
+  // Build and validate a complete group without touching the shared buffers before approval.
+  function prepareBatch(batch: AssetBatch): PreparedBatch {
+    const base = schema;
+    const types = currentTypes();
+    const ids = batch.kind === "fields" ? [] : batch.kind === "delete" ? batch.ids : batch.items.map(a => a.id);
+    const targets = new Set(ids);
+    if (targets.size !== ids.length) throw new Error("同一批次不能重复操作同一个资产。");
+    const typeId = batch.kind === "create" || batch.kind === "fields" ? batch.typeId
+      : schema.assets.find(a => a.id === ids[0])?.typeId;
+    if (typeId === undefined) throw new Error("资产不存在，请重新查询。");
+    if ((batch.kind === "create" || batch.kind === "fields") && !types.some(t => t.id === typeId && t.status === "active")) {
+      throw new Error("请选择已启用的资产模板。");
+    }
+    const group = groups.get(typeId) ?? emptyGroup;
+    let {assets, fields} = group;
+    let part: "objects" | "template" | "removeFields" = "objects";
+    if (batch.kind === "fields") {
+      if (batch.fields.some(f => f.owner.kind !== "type" || f.owner.id !== typeId)) throw new Error("字段不属于当前模板。");
+      const kept = new Set(batch.fields.map(field => field.id));
+      const removed = new Set(templateFields(group).filter(f => !kept.has(f.id)).map(f => f.id));
+      fields = [...batch.fields, ...objectData(group).fields];
+      part = "template";
+      if (removed.size) {
+        assets = assets.map(asset => {
+          if (!Object.keys(asset.values).some(id => removed.has(id))) return asset;
+          part = "removeFields";
+          const values = {...asset.values};
+          for (const id of removed) delete values[id];
+          return {...asset, values};
+        });
+      }
+    } else {
+      if (!ids.length) throw new Error("请指定要操作的资产。");
+      if (batch.kind !== "create" && assets.filter(a => targets.has(a.id)).length !== targets.size) {
+        throw new Error("资产不存在或跨模板，请按模板分批操作。");
+      }
+      if (batch.kind === "delete") {
+        const blockers = checkReferences(targets);
+        if (blockers.length) throw new Error(blockers.join("、") + " 的关联属性仍引用待删除资产，请先解除关联。");
+        assets = assets.filter(a => !targets.has(a.id));
+        fields = fields.filter(f => f.owner.kind !== "asset" || !targets.has(f.owner.id));
+      } else {
+        const active = new Set(fields.filter(f => f.status === "active").map(f => f.id));
+        for (const item of batch.items) {
+          if (Object.keys(item.values ?? {}).some(id => !active.has(id))) throw new Error("属性字段不存在、已归档或不属于该模板。");
+        }
+        if (batch.kind === "create") {
+          const defaults = defaultValues(group);
+          assets = [...assets, ...batch.items.map(item => ({
+            id: item.id, typeId, name: item.name, description: item.description,
+            ...(item.color != null ? {color: item.color} : {}), values: {...defaults, ...item.values},
+          }))];
+        } else {
+          const patches = new Map(batch.items.map(item => [item.id, item]));
+          assets = assets.map(asset => {
+            const patch = patches.get(asset.id);
+            if (!patch) return asset;
+            const color = patch.color === undefined ? asset.color : patch.color;
+            return {id: asset.id, typeId, name: patch.name ?? asset.name, description: patch.description ?? asset.description,
+              ...(color != null ? {color} : {}), values: {...asset.values, ...patch.values}};
+          });
+        }
+      }
+    }
+    const {schema: data, error} = normalizeAssetData({assets, fields}, types, groups, typeId);
+    if (!data) throw new Error(error ?? "资产数据无效。");
+    return {data, save() {
+      if (!canEdit() || snapshot.dirty || snapshot.saving || types !== currentTypes() || base !== schema) {
+        throw new Error("资产或模板已变化，请重新查询并确认。");
+      }
+      return mutateGroup(typeId, data, selectedTypeId, selectedAssetId, part);
+    }};
   }
 
   function updateType(id: string, patch: Readonly<{name?: string; description?: string; color?: string | null}>): Promise<boolean> {
@@ -1341,6 +1451,8 @@ export function createAssetSchemaStore(files: ProjectFiles, encodeGroup?: Encode
     requestTypeCreation,
     selectAsset,
     createType,
+    prepareBatch,
+    typeRemovalProblem,
     removeType,
     createAsset,
     updateAsset,

@@ -7,7 +7,8 @@ export type AgentSession = Readonly<{
   id: string; title: string; model: AgentModelSelection | null;
   created: number; updated: number; count: number; deleting?: boolean;
 }>;
-export type AgentSummary = Readonly<{through: number; text: string}>;
+/** Covers whole turns through this sequence and optionally a completed tool in the next turn. */
+export type AgentSummary = Readonly<{through: number; afterCallId?: string; text: string}>;
 export type AgentMessage =
   | {type: "text"; text: string}
   | {type: "tool"; name: string; args: Record<string, unknown>; callId: string; result?: AgentToolResult; change?: AgentChange};

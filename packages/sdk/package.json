@@ -44,6 +44,22 @@
       "types": "./dist/agent-models.d.ts",
       "import": "./dist/agent-models.js"
     },
+    "./agent-context": {
+      "types": "./dist/agent-context.d.ts",
+      "import": "./dist/agent-context.js"
+    },
+    "./agent-core": {
+      "types": "./dist/agent-core.d.ts",
+      "import": "./dist/agent-core.js"
+    },
+    "./agent-tools": {
+      "types": "./dist/agent-tools.d.ts",
+      "import": "./dist/agent-tools.js"
+    },
+    "./agent-workbench": {
+      "types": "./dist/agent-workbench.d.ts",
+      "import": "./dist/agent-workbench.js"
+    },
     "./i18n": {
       "types": "./dist/i18n.d.ts",
       "import": "./dist/i18n.js"

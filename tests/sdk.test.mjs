@@ -42,7 +42,7 @@ const packageManifest = JSON.parse(readFileSync(new URL("../packages/sdk/package
 
 test("SDK package exposes ESM root and all public capability entry points", () => {
   assert.equal(packageManifest.type, "module");
-  assert.deepEqual(Object.keys(packageManifest.exports).sort(), [".", "./agent-models", "./asset-catalog", "./asset-editor", "./asset-relations", "./background-tasks", "./body-editor", "./canvas", "./config", "./context-menu", "./documents", "./error", "./external-plugins", "./floating-cards", "./i18n", "./layout", "./native-library-loader", "./native-process-loader", "./navigation-layout", "./plugin-packages", "./plugin-runtime", "./project-search", "./project-storage", "./settings", "./shortcuts", "./tauri-invoke", "./theme", "./timeline", "./ui", "./window-shell", "./workbench", "./workbench-tabs"]);
+  assert.deepEqual(Object.keys(packageManifest.exports).sort(), [".", "./agent-context", "./agent-core", "./agent-models", "./agent-tools", "./agent-workbench", "./asset-catalog", "./asset-editor", "./asset-relations", "./background-tasks", "./body-editor", "./canvas", "./config", "./context-menu", "./documents", "./error", "./external-plugins", "./floating-cards", "./i18n", "./layout", "./native-library-loader", "./native-process-loader", "./navigation-layout", "./plugin-packages", "./plugin-runtime", "./project-search", "./project-storage", "./settings", "./shortcuts", "./tauri-invoke", "./theme", "./timeline", "./ui", "./window-shell", "./workbench", "./workbench-tabs"]);
 
   assert.equal(packageManifest.exports["./body-editor"].import, "./dist/body-editor.js");
   assert.equal(packageManifest.exports["./body-editor"].types, "./dist/body-editor.d.ts");
@@ -51,6 +51,10 @@ test("SDK package exposes ESM root and all public capability entry points", () =
   for (const [specifier, target] of [
     [".", "index"],
     ["./agent-models", "agent-models"],
+    ["./agent-context", "agent-context"],
+    ["./agent-core", "agent-core"],
+    ["./agent-tools", "agent-tools"],
+    ["./agent-workbench", "agent-workbench"],
     ["./error", "error"],
     ["./ui", "ui"],
     ["./layout", "layout"],

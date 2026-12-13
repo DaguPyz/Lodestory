@@ -26,12 +26,20 @@ export type TimelineEventSnapshot = Readonly<{
   saveState: ProjectSaveState;
 }>;
 
+export type TimelineEventBatch =
+  | {kind: "create"; events: readonly Omit<TimelineEvent, "id">[]}
+  | {kind: "update"; events: readonly (Partial<Omit<TimelineEvent, "color">> & {id: string; color?: string | null})[]}
+  | {kind: "delete"; ids: readonly string[]};
+
+type EventChange = Readonly<{before?: TimelineEvent; after?: TimelineEvent}>;
+
 export type TimelineEventStore = Readonly<{
   getSnapshot(): TimelineEventSnapshot;
   subscribe(listener: () => void): () => void;
   load(): Promise<boolean>;
   upsert(event: TimelineEvent): Promise<boolean>;
   remove(id: string): Promise<boolean>;
+  prepareBatch(batch: TimelineEventBatch): {changes: readonly EventChange[]; save(): Promise<boolean>};
   retry(): Promise<boolean>;
   dispose(): void;
 }>;
@@ -499,6 +507,51 @@ export function createTimelineEventStore(files: ProjectFiles, timelineId: string
     return operation;
   }
 
+  // Build the exact changes for approval without publishing a draft or starting a write.
+  function prepareBatch(batch: TimelineEventBatch) {
+    const base = events;
+    const next = new Map(base.map(event => [event.id, event]));
+    const changes: EventChange[] = [];
+    const seen = new Set<string>();
+    function existing(id: string) {
+      if (seen.has(id)) throw new Error("同一批次不能重复操作同一个事件。");
+      seen.add(id);
+      const event = next.get(id);
+      if (!event) throw new Error("指定事件不在这条时间线中，请重新查询。");
+      return event;
+    }
+    function put(value: unknown, before?: TimelineEvent) {
+      const {event, error} = normalizeEvent(value);
+      if (!event) throw new Error(error ?? "事件无效。");
+      if (!before && next.has(event.id)) throw new Error("事件编号重复。");
+      next.set(event.id, event);
+      changes.push({before, after: event});
+    }
+    if (batch.kind === "create") {
+      for (const event of batch.events) put({...event, id: crypto.randomUUID()});
+    } else if (batch.kind === "update") {
+      for (const patch of batch.events) {
+        const before = existing(patch.id);
+        const updated = {...before, ...patch};
+        if (updated.color === null) delete updated.color;
+        put(updated, before);
+      }
+    } else {
+      for (const id of batch.ids) {
+        changes.push({before: existing(id)});
+        next.delete(id);
+      }
+    }
+    if (!changes.length) throw new Error("请指定要操作的事件。");
+    return {
+      changes,
+      save() {
+        if (base !== events || snapshot.dirty || snapshot.saving || snapshot.error) return Promise.resolve(false);
+        return mutate([...next.values()]);
+      },
+    };
+  }
+
   function upsert(event: TimelineEvent): Promise<boolean> {
     if (!alive || !loaded || snapshot.blocked || mutating || !path) return Promise.resolve(false);
     const normalized = normalizeEvent(event);
@@ -573,6 +626,7 @@ export function createTimelineEventStore(files: ProjectFiles, timelineId: string
     load,
     upsert,
     remove,
+    prepareBatch,
     retry,
     dispose() {
       if (!alive) return;

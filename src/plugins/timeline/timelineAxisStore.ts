@@ -61,7 +61,7 @@ function decodeUtf8(bytes: ProjectFileBytes): string {
   return new TextDecoder("utf-8", {fatal: true}).decode(new Uint8Array(bytes));
 }
 
-function validateSettings(value: unknown): {settings: TimelineAxisSettings | null; error: string | null} {
+export function validateTimelineAxisSettings(value: unknown): {settings: TimelineAxisSettings | null; error: string | null} {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return {settings: null, error: "时间轴设置必须是对象。"};
   }
@@ -103,7 +103,7 @@ function parseStoredAxis(bytes: ProjectFileBytes, id: string): {settings: Timeli
   if (!isCanonicalUuid(record.id) || record.id !== id) {
     return {settings: null, error: "时间轴设置编号无效或与文件名不一致，已保留原始文件。"};
   }
-  const validated = validateSettings(record);
+  const validated = validateTimelineAxisSettings(record);
   if (!validated.settings) return {settings: null, error: `${validated.error} 已保留原始文件。`};
   return {settings: validated.settings, error: null};
 }
@@ -401,7 +401,7 @@ export function createTimelineAxisStore(files: ProjectFiles, timelineId: string)
 
   async function update(next: TimelineAxisSettings): Promise<boolean> {
     if (!alive || !loaded || snapshot.blocked || creating || !path) return false;
-    const validated = validateSettings(next);
+    const validated = validateTimelineAxisSettings(next);
     if (!validated.settings) {
       localError = validated.error;
       publish();

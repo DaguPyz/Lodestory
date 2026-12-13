@@ -2,8 +2,7 @@ import {
   AgentModelAccessError, type AgentModelAccess, type AgentModelAccessErrorCode, type AgentModelConnection,
   type AgentModelEndpoint, type AgentModelErrorDetails, type AgentModelProvider, type AgentModelSelection, type AgentModelSettings,
 } from "@lodestory/sdk/agent-models";
-import type {ConfigService} from "@lodestory/sdk/config";
-import {agentModelSettingsConfig, normalizeBaseUrl, openAiBaseUrl} from "./modelSettingsConfig";
+import {normalizeBaseUrl, providerPresets, type AgentModelSettingsService, type AgentModelProtocol} from "@lodestory/sdk/agent-models";
 
 export type ConnectionDraft = Readonly<Omit<AgentModelConnection, "credentialRef"> & {
   apiKey: string;
@@ -34,14 +33,14 @@ const accessMessages: Record<AgentModelAccessErrorCode, string> = {
   "credential-unavailable": "无法访问系统凭据库，请检查系统权限后重试。",
   authentication: "认证失败，请检查服务商和 API Key。",
   "permission-denied": "服务商拒绝访问，请检查 API Key 的权限。",
-  "not-found": "未找到请求的资源，请核对 Responses API 地址和模型 ID。",
+  "not-found": "未找到请求的资源，请核对接口地址和模型 ID。",
   "model-unavailable": "模型「{model}」不存在，或当前 API Key 无权使用。",
   "invalid-request": "服务商拒绝了请求参数。",
   "rate-limit": "服务商限制了请求，请稍后重试。",
   "quota-exceeded": "API 额度不足，请检查服务商的用量和账单。",
   network: "无法连接模型服务，请检查地址和网络。",
   timeout: "连接测试超时，请稍后重试。",
-  "invalid-response": "服务返回的内容不符合 Responses API 格式。",
+  "invalid-response": "服务返回的内容不符合所选协议格式。",
   "provider-error": "模型服务未能完成请求。",
   cancelled: "已取消连接测试。",
 };
@@ -87,8 +86,8 @@ function readEditor(settings: AgentModelSettings, selectedId?: string | null): E
   };
 }
 
-export function createModelSettingsEditor(config: ConfigService, access: AgentModelAccess) {
-  const readSaved = () => config.getSnapshot(agentModelSettingsConfig);
+export function createModelSettingsEditor(settings: AgentModelSettingsService, access: AgentModelAccess) {
+  const readSaved = () => settings.getSnapshot();
   const listeners = new Set<() => void>();
   let snapshot = readEditor(readSaved());
   let disposed = false;
@@ -141,7 +140,7 @@ export function createModelSettingsEditor(config: ConfigService, access: AgentMo
     const text = !name ? "请填写厂商名称。"
       : !baseUrl ? accessMessages["invalid-address"]
       : /\s/u.test(apiKey) ? accessMessages["invalid-key"]
-      : draft.provider === "openai" && !apiKey && !credentialRef ? "请填写 OpenAI API Key。" : null;
+      : draft.provider !== "custom" && !apiKey && !credentialRef ? "请填写 " + providerPresets[draft.provider].name + " API Key。" : null;
     if (text !== null || baseUrl === null) {
       const next = draft.id === snapshot.selectedId ? {} : clearRequests();
       publish({...next, selectedId: draft.id, configuring: true, notice: {tone: "error", text: text ?? accessMessages["invalid-address"]}});
@@ -153,7 +152,7 @@ export function createModelSettingsEditor(config: ConfigService, access: AgentMo
   }
 
   function requestEndpoint({connection, apiKey}: NonNullable<ReturnType<typeof prepare>>): AgentModelEndpoint {
-    return {baseUrl: connection.baseUrl, credentialRef: connection.credentialRef, apiKey: apiKey || undefined};
+    return {protocol: connection.protocol, baseUrl: connection.baseUrl, credentialRef: connection.credentialRef, apiKey: apiKey || undefined};
   }
 
   async function persist(
@@ -173,7 +172,7 @@ export function createModelSettingsEditor(config: ConfigService, access: AgentMo
         created.push(credentialRef);
         connections.push({...connection, credentialRef});
       }
-      await config.set(agentModelSettingsConfig, {schemaVersion: 1, connections, defaultModel});
+      await access.saveSettings({schemaVersion: 1, connections, defaultModel});
     } catch (error) {
       await Promise.allSettled(created.map(reference => access.removeCredential(reference)));
       throw error;
@@ -226,9 +225,15 @@ export function createModelSettingsEditor(config: ConfigService, access: AgentMo
     setProvider(provider: AgentModelProvider) {
       const connection = selected();
       if (!connection || disposed || snapshot.saving || provider === connection.provider) return;
-      const name = provider === "openai" && !connection.name.trim() ? "OpenAI" : connection.name;
-      edit({...connection, name, provider, baseUrl: provider === "openai" ? openAiBaseUrl : connection.customBaseUrl,
-        apiKey: "", editKey: false}, clearRequests());
+      const preset = provider === "custom" ? null : providerPresets[provider];
+      const name = !connection.name.trim() || Object.values(providerPresets).some(item => item.name === connection.name)
+        ? preset?.name ?? "" : connection.name;
+      edit({...connection, name, provider, baseUrl: preset?.baseUrl ?? connection.customBaseUrl,
+        protocol: preset?.protocol ?? "responses", apiKey: "", editKey: false}, clearRequests());
+    },
+    setProtocol(protocol: AgentModelProtocol) {
+      const connection = selected();
+      if (connection?.provider === "custom" && !disposed && !snapshot.saving) edit({...connection, protocol}, clearRequests());
     },
     replaceKey() {
       const connection = selected();
@@ -245,6 +250,11 @@ export function createModelSettingsEditor(config: ConfigService, access: AgentMo
       }
       edit({...connection, models: [...connection.models, modelConfig(modelId)]});
       return true;
+    },
+    setWindow(id: string, limit: number) {
+      const connection = selected();
+      if (!connection || disposed || snapshot.saving || !Number.isSafeInteger(limit) || limit < 1024) return;
+      edit({...connection, models: connection.models.map(m => m.id === id ? {...m, contextWindow: limit} : m)});
     },
     removeModel(modelConfigId: string) {
       const connection = selected();

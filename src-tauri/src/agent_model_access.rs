@@ -1,4 +1,7 @@
+mod client;
+mod turns;
 use crate::command_error::TauriCommandError;
+pub use client::*;
 use reqwest::{header::HeaderValue, StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -10,6 +13,7 @@ use std::{
 };
 use tauri::{ipc::Channel, State};
 use tokio::sync::oneshot;
+pub use turns::*;
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,6 +119,7 @@ pub struct ModelEndpoint {
     base_url: String,
     credential_ref: Option<String>,
     api_key: Option<String>,
+    protocol: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -122,7 +127,6 @@ pub struct ModelEndpoint {
 pub struct ModelTest {
     #[serde(flatten)]
     endpoint: ModelEndpoint,
-    protocol: String,
     model_id: String,
 }
 
@@ -362,15 +366,6 @@ fn provider_failure(
     }
 }
 
-#[derive(Deserialize)]
-struct ModelTestResponse {
-    object: String,
-    status: String,
-    #[serde(rename = "output")]
-    _output: Vec<Value>,
-    error: Option<Value>,
-}
-
 async fn read_response_body(
     response: &mut reqwest::Response,
     limit: usize,
@@ -395,13 +390,10 @@ fn provider_client() -> Result<reqwest::Client, ModelAccessError> {
 }
 
 async fn provider_reply(
-    mut request: reqwest::RequestBuilder,
+    request: reqwest::RequestBuilder,
     auth: Option<&HeaderValue>,
     limit: usize,
 ) -> Result<(StatusCode, Vec<u8>), ModelRequestError> {
-    if let Some(value) = auth {
-        request = request.header(reqwest::header::AUTHORIZATION, value);
-    }
     let mut response = request.send().await.map_err(request_error)?;
     let status = response.status();
     if !status.is_success() {
@@ -418,63 +410,46 @@ async fn provider_reply(
 }
 
 async fn test_connection(input: ModelTest) -> Result<(), ModelRequestError> {
-    if input.protocol != "responses" || input.model_id.trim().is_empty() {
-        return Err(ModelAccessError::InvalidResponse.into());
-    }
-    let base_url = parse_base_url(&input.endpoint.base_url)?;
-    let auth = request_authorization(&input.endpoint, &base_url).await?;
-    let endpoint = format!("{}/responses", canonical_base(&base_url));
-    let request = provider_client()?.post(endpoint).json(&serde_json::json!({
-        "model": input.model_id.trim(),
-        "input": "Reply with OK.",
-        "store": false,
-        "max_output_tokens": 32
-    }));
-    let (status, body) = provider_reply(request, auth.as_ref(), 128 * 1024).await?;
-    let result: ModelTestResponse =
-        serde_json::from_slice(&body).map_err(|_| ModelAccessError::InvalidResponse)?;
-    if result.object != "response" {
-        return Err(ModelAccessError::InvalidResponse.into());
-    }
-    match result.status.as_str() {
-        "completed" | "incomplete" => Ok(()),
-        "failed" | "cancelled" => Err(provider_failure(
-            status,
-            result.error.as_ref(),
-            auth.as_ref(),
-        )),
-        _ => Err(ModelAccessError::InvalidResponse.into()),
-    }
-}
-
-#[derive(Deserialize)]
-struct ProviderModel {
-    id: String,
-}
-
-#[derive(Deserialize)]
-struct ProviderModels {
-    data: Vec<ProviderModel>,
+    client::Model::new(input)
+        .await?
+        .complete("Reply with OK.", true)
+        .await
+        .map(|_| ())
 }
 
 async fn list_models(input: ModelEndpoint) -> Result<Vec<String>, ModelRequestError> {
     let base_url = parse_base_url(&input.base_url)?;
     let auth = request_authorization(&input, &base_url).await?;
     let endpoint = format!("{}/models", canonical_base(&base_url));
-    let (_, body) = provider_reply(
-        provider_client()?.get(endpoint),
-        auth.as_ref(),
-        2 * 1024 * 1024,
-    )
-    .await?;
-    let response: ProviderModels =
+    let protocol = input.protocol.as_deref().unwrap_or("responses");
+    let mut request = provider_client()?.get(endpoint);
+    if let Some(key) = request_api_key(auth.as_ref()) {
+        request = match protocol {
+            "anthropic" => request
+                .header("x-api-key", key)
+                .header("anthropic-version", "2023-06-01"),
+            "gemini" => request.header("x-goog-api-key", key),
+            _ => request.header(reqwest::header::AUTHORIZATION, auth.as_ref().unwrap()),
+        };
+    }
+    let (_, body) = provider_reply(request, auth.as_ref(), 2 * 1024 * 1024).await?;
+    let response: Value =
         serde_json::from_slice(&body).map_err(|_| ModelAccessError::InvalidResponse)?;
     let api_key = request_api_key(auth.as_ref());
     let mut seen = HashSet::new();
-    let ids = response
-        .data
+    let gemini = protocol == "gemini";
+    let ids = response[if gemini { "models" } else { "data" }]
+        .as_array()
+        .ok_or(ModelAccessError::InvalidResponse)?
         .iter()
-        .map(|model| model.id.trim())
+        .filter_map(|model| model[if gemini { "name" } else { "id" }].as_str())
+        .map(|id| {
+            if gemini {
+                id.trim().trim_start_matches("models/")
+            } else {
+                id.trim()
+            }
+        })
         .filter(|id| {
             !id.is_empty()
                 && !id.chars().any(char::is_control)

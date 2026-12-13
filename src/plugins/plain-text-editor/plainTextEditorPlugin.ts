@@ -1,3 +1,5 @@
+import {agentWorkbenchKey} from "@lodestory/sdk/agent-workbench";
+import {documentsKey} from "@lodestory/sdk/documents";
 import {createElement} from "react";
 import type {EditorProps} from "@lodestory/sdk/body-editor";
 import {i18nKey} from "@lodestory/sdk/i18n";
@@ -13,12 +15,14 @@ export function createPlainTextEditorPlugin(): Plugin {
   return {
     id: "plain-text-editor",
     version: "0.1.0",
-    requires: [bodyEditorKey, i18nKey, floatingCardsKey, workbenchKey],
+    requires: [bodyEditorKey, i18nKey, floatingCardsKey, workbenchKey, agentWorkbenchKey, documentsKey],
     provides: [],
     activate(context) {
       const bodyEditor = context.get(bodyEditorKey);
       const i18n = context.get(i18nKey);
       const floatingCards = context.get(floatingCardsKey);
+      const agent = context.get(agentWorkbenchKey);
+      const documents = context.get(documentsKey);
       const workbench = context.get(workbenchKey);
       removeEditor = context.track(bodyEditor.registerEditor({
         id: "plain-text",
@@ -31,7 +35,8 @@ export function createPlainTextEditorPlugin(): Plugin {
           const {default: Editor} = await import("./PlainTextEditor");
           return {default: (props: EditorProps) => {
             const sessionId = workbench.getSnapshot().session?.id;
-            return createElement(Editor, {...props, i18n, floatingCards, sessionId});
+            const fileName = sessionId && documents.getWorkspace(sessionId)?.getSnapshot().documents.find(d => d.id === props.documentId)?.fileName;
+            return createElement(Editor, {...props, i18n, floatingCards, sessionId, agent, fileName});
           }};
         },
       }));

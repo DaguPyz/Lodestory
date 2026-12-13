@@ -32,11 +32,31 @@
 
 ## 插件协作
 
-提供 `timelineKey`；依赖 `layoutKey`、`workbenchKey`、`projectStorageKey`、`canvasKey`、`contextMenuKey`、`assetCatalogKey` 和 `projectSearchKey`。主内容通过 `layout.registerContent` 登记，默认实现由 `appPlugins` 静态装配；内核和入口不编排时间线业务。
+提供 `timelineKey`，依赖 `layoutKey`、`workbenchKey`、`projectStorageKey`、`canvasKey`、`contextMenuKey`、`assetCatalogKey`、`projectSearchKey`、`i18nKey`、`workbenchTabsKey` 和 `agentToolsKey`。主内容通过 `layout.registerContent` 登记，默认实现由 `appPlugins` 静态装配。内核和入口不编排时间线业务。
 
 资产插件通过 `@lodestory/sdk/asset-catalog` 提供按项目会话隔离的只读目录。时间线只订阅公开的类型与资产摘要，不读取资产插件的私有 store，也不改写资产记录。关联 ID 归时间线事件所有；目录变更只更新显示名称和可选范围，不自动删除事件中的关联，也不阻止资产管理删除对象。
 
 公开服务按项目会话返回列表模型，并提供打开时间线操作。模型快照是唯一的选择来源；大纲不另存选中 ID，也不创建视口。公开契约不暴露存储适配器或第三方实例。
+
+## Agent 工具
+
+[agentActions.ts](agentActions.ts) 向 `agent-tools` 注册以下工具。只访问当前作品的已加载数据，无需先打开画布。查询无需确认，其余操作都要预览并由作者授权。
+
+| 工具 | 行为 |
+| --- | --- |
+| `queryTimelines` | 按 `timelineId` 或名称、梗概关键词查询，返回事件数、时间范围和轴设置。 |
+| `createTimeline` | 传入 `title` 和可选的 `summary`，返回新时间线 ID，保持原画布选择。 |
+| `updateTimeline` | 按 `timelineId` 修改名称或梗概。 |
+| `deleteTimeline` | 显示受影响的事件数量，确认后删除列表条目，保留事件文件和轴设置文件。 |
+| `queryTimelineEvents` | 可按时间线、事件 ID、标题或说明关键词、关联资产 ID、关键标记和位置区间筛选。 |
+| `createTimelineEvents` | 传入 `timelineId` 和 `events` 数组，每项至少提供 `title`、`offset`。 |
+| `updateTimelineEvents` | 数组每项提供事件 `id` 和要改的字段。未提供的字段保持原值，`color: null` 清除颜色，`assetIds: []` 清空关联。 |
+| `deleteTimelineEvents` | 传入 `timelineId` 和 `eventIds` 数组，保留关联资产。 |
+| `updateTimelineAxis` | 按 `timelineId` 修改 `origin`、`step` 或 `unit`，事件的相对位置不变。 |
+
+两种查询默认每页 50 条，最多 100 条。将返回的 `nextStart` 传给下次查询的 `start`，直到 `nextStart` 为 `null`。事件按距故事起点的增量排序，`fromOffset` 和 `toOffset` 均包含边界。例如起点 100 天，`offset` 为 -2 的事件显示为 98 天。
+
+每批事件只涉及一条时间线。整批校验通过后生成一次预览，批准后重新核对作品会话、时间线、轴、事件和相关资产，再通过事件存储一次保存。若作者正在编辑、数据已变化或有未保存的修改，停止本次写入。保存失败沿用时间线原有的重试流程。
 
 ## 存储与生命周期
 

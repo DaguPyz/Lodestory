@@ -2,7 +2,7 @@ import {useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent
 import type {AgentModel} from "@lodestory/sdk/agent-models";
 import type {I18nService, Translate} from "@lodestory/sdk/i18n";
 import {Button, Dialog, DialogActions, DialogClose, Icon, IconButton, SearchField, Select, TextField} from "@lodestory/ui";
-import {normalizeBaseUrl} from "./modelSettingsConfig";
+import {normalizeBaseUrl, modelProtocols, providerPresets, type AgentModelProtocol, type AgentModelProvider} from "@lodestory/sdk/agent-models";
 import type {ConnectionDraft, ModelSettingsEditor, Notice} from "./modelSettingsEditor";
 import "./agent-model-settings.css";
 
@@ -60,13 +60,13 @@ function ConnectionFields({connection, editor, t, saving}: ProviderProps & {savi
   const savedKey = editor.hasStoredKey(connection);
   useEffect(() => { provider.current?.focus(); }, []);
   const keyPrompt = savedKey && !connection.editKey ? t("已配置")
-    : t(connection.provider === "openai" ? "输入 OpenAI API Key" : "输入 API Key（可选）");
+    : connection.provider === "custom" ? t("输入 API Key（可选）") : "输入 " + providerPresets[connection.provider].name + " API Key";
   return <div className="agent-model-settings-fields">
     <div className="agent-model-settings-field">
       <span id={id + "-provider"}>{t("厂商类型")}</span>
       <Select ref={provider} aria-labelledby={id + "-provider"} value={connection.provider} disabled={saving}
-        options={[{value: "openai", label: "OpenAI"}, {value: "custom", label: t("自定义兼容接口")}]}
-        onValueChange={value => { if (value === "openai" || value === "custom") editor.setProvider(value); }}/>
+        options={[...Object.entries(providerPresets).map(([value, item]) => ({value, label: item.name})), {value: "custom", label: t("自定义兼容接口")}]}
+        onValueChange={value => { if (value) editor.setProvider(value as AgentModelProvider); }}/>
     </div>
     <div className="agent-model-settings-field">
       <label htmlFor={id + "-name"}>{t("厂商名称")}</label>
@@ -76,11 +76,15 @@ function ConnectionFields({connection, editor, t, saving}: ProviderProps & {savi
     <div className="agent-model-settings-field agent-model-settings-full agent-model-settings-address">
       <div className="agent-model-settings-label">
         <label htmlFor={id + "-url"}>{t("API 基础地址")} <span className="agent-model-settings-note">Base URL</span></label>
-        <span id={id + "-protocol"} className="agent-model-settings-note">Responses API</span>
+        <span id={id + "-protocol"} className="agent-model-settings-note">{connection.provider === "custom"
+          ? <Select aria-label={t("请求协议")} value={connection.protocol} disabled={saving}
+              options={Object.entries(modelProtocols).map(([value, label]) => ({value, label}))}
+              onValueChange={value => { if (value) editor.setProtocol(value as AgentModelProtocol); }}/>
+          : modelProtocols[connection.protocol]}</span>
       </div>
       <TextField id={id + "-url"} type="url" value={connection.baseUrl} autoComplete="off" spellCheck={false}
         aria-describedby={id + "-protocol"} placeholder={t("填写模型服务的 API 基础地址")}
-        readOnly={connection.provider === "openai"} disabled={saving}
+        readOnly={connection.provider !== "custom"} disabled={saving}
         onChange={event => editor.setField("baseUrl", event.target.value)}/>
     </div>
     <div className="agent-model-settings-field agent-model-settings-full">
@@ -211,6 +215,15 @@ function ModelList({connection, editor, t, state, onRemove}: ProviderProps & {
                 disabled={saving} onClick={() => onRemove(model)}><Icon name="trash" size="small"/></IconButton>
             </div>
           </div>
+          <details className="agent-model-settings-note">
+            <summary>{t("上下文容量")} · {model.contextWindow ?? 32768} tokens</summary>
+            <TextField type="number" aria-label={t("上下文容量")} min={1024} defaultValue={model.contextWindow ?? 32768}
+              disabled={saving} onBlur={e => {
+                const limit = Number(e.currentTarget.value);
+                if (Number.isSafeInteger(limit) && limit >= 1024) editor.setWindow(model.id, limit);
+                else e.currentTarget.value = String(model.contextWindow ?? 32768);
+              }}/>
+          </details>
           {result?.tone === "error" && <Feedback notice={result} t={t}/>}
         </li>;
       })}
@@ -272,7 +285,7 @@ function Provider({connection, editor, t, state}: ProviderProps & {state: Editor
           <span className="agent-model-settings-provider-label">
             <span id={id + "-name"}>{name}</span>
             <span id={id + "-meta"} className="agent-model-settings-note">
-              {expanded ? <>{keyStatus} · Responses API</> : collapsedSummary}
+              {expanded ? <>{keyStatus} · {modelProtocols[connection.protocol]}</> : collapsedSummary}
             </span>
           </span>
         </button>

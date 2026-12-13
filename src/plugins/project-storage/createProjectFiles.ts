@@ -5,7 +5,7 @@ import {createDirectory, createFile, deleteFile, listDirectory, readFile, rename
 import {copyBytes, copyBytesAsync} from "./bytes";
 import {createProjectByteView, projectFileDataEquals} from "./byteView";
 
-type Options = {canMutate?: () => boolean; canLoad?: () => boolean};
+type Options = {canMutate?: () => boolean; canLoad?: () => boolean; canFinishWrite?: () => boolean};
 
 /** Storage owns the buffers; consumers own their open lists and presentation. */
 export function createProjectFiles(ti: TauriInvokeService, projectPath: string, options: Options = {}) {
@@ -311,10 +311,15 @@ export function createProjectFiles(ti: TauriInvokeService, projectPath: string, 
       try { buffer.write(bytes, accessOptions); return true; }
       catch (cause) { fail(cause); return false; }
     },
-    save(path: string) {
+    save(path: string, final?: {expected: ProjectFile; data: ProjectFileData}) {
       if (disposed || pathChanging(path)) return Promise.resolve(false);
       const buffer = buffers.get(path);
       if (!buffer) return Promise.resolve(false);
+      if (final) {
+        if (!options.canFinishWrite?.() || checkingLeave || opening.has(path) || buffer.file !== final.expected) return Promise.resolve(false);
+        try { buffer.write(final.data, {preferByteView: true}); }
+        catch (cause) { fail(cause); return Promise.resolve(false); }
+      }
       return run(async () => {
         const saved = await buffer.save();
         if (!saved) fail(buffer.file.saveError ?? "项目文件保存失败。");

@@ -115,7 +115,7 @@ test("the project keeps a damaged relation file, and the optional panel can be w
   await assert.rejects(core.unmount("asset-relations"), /'asset-relation-graph'/);
   await core.unmount("asset-relation-graph");
   assert.equal(relations.graphView.getSnapshot(), null);
-  assert.equal(editor.getObjectActions().length, 0);
+  assert.deepEqual(Array.from(editor.getObjectActions(), action => action.id), ["asset-management.reference"]);
   assert.ok(!layout.getSnapshot().contents.some(entry => entry.id === "asset-relation-graph.main"));
   assert.equal(editor.getPanels().length, 1, "withdrawing the graph preserves the relation editor");
   assert.equal(relations.getNetwork(session.id), network);

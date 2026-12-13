@@ -1,3 +1,7 @@
+import {createAgentContextPlugin} from "../plugins/agent-context/agentContextPlugin";
+import {createAgentToolsPlugin} from "../plugins/agent-tools/agentToolsPlugin";
+import {createAgentWorkbenchPlugin} from "../plugins/agent-workbench/agentWorkbenchPlugin";
+import {createAiModelRequestPlugin} from "../plugins/ai-model-request/aiModelRequestPlugin";
 import type {Plugin} from "@lodestory/sdk";
 import {createErrorUiPlugin} from "../plugins/error-ui";
 import {createUiPlugin} from "../plugins/ui";
@@ -87,7 +91,11 @@ export function createAppPlugins(): readonly Plugin[] {
         createWelcomePlugin(),
         createSettingsPlugin(),
         createLanguageSettingsPlugin(),
+        createAiModelRequestPlugin(),
+        createAgentToolsPlugin(),
+        createAgentContextPlugin(),
         createAgentCorePlugin(),
+        createAgentWorkbenchPlugin(),
         createAgentModelSettingsPlugin(),
         createExternalPluginsPlugin(),
         createPluginManagementPlugin(),

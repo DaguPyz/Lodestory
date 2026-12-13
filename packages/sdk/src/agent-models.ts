@@ -1,9 +1,9 @@
 import {createServiceKey} from "./ServiceKey.js";
 
-export type AgentModelProvider = "openai" | "custom";
-export type AgentModelProtocol = "responses";
+export type AgentModelProvider = "openai" | "deepseek" | "anthropic" | "gemini" | "custom";
+export type AgentModelProtocol = "responses" | "chat-completions" | "anthropic" | "gemini";
 
-export type AgentModel = Readonly<{id: string; modelId: string}>;
+export type AgentModel = Readonly<{id: string; modelId: string; contextWindow?: number}>;
 export type AgentModelSelection = Readonly<{connectionId: string; modelConfigId: string}>;
 
 export type AgentModelConnection = Readonly<{
@@ -50,6 +50,7 @@ export class AgentModelAccessError extends Error {
 export type AgentModelEndpoint = Readonly<{
   baseUrl: string;
   credentialRef: string | null;
+  protocol?: AgentModelProtocol;
   /** A draft credential for this request only. */
   apiKey?: string;
 }>;
@@ -64,10 +65,51 @@ export type AgentModelAccess = Readonly<{
   available: boolean;
   storeCredential(baseUrl: string, apiKey: string): Promise<string>;
   removeCredential(reference: string): Promise<void>;
-  /** Provider model IDs returned by the endpoint's OpenAI-compatible models API. */
+  saveSettings(settings: AgentModelSettings): Promise<void>;
   listModels(input: AgentModelEndpoint, signal: AbortSignal): Promise<readonly string[]>;
   testConnection(input: AgentModelTest, signal: AbortSignal): Promise<void>;
 }>;
 
 export const agentModelSettingsKey = createServiceKey<AgentModelSettingsService>("app/agent-model-settings");
 export const agentModelAccessKey = createServiceKey<AgentModelAccess>("app/agent-model-access");
+
+
+export interface AiModelService {
+  generateText(input: {
+    prompt: string;
+    model?: AgentModelSelection;
+    onText?: (delta: string) => void;
+    signal?: AbortSignal;
+  }): Promise<{text: string}>;
+}
+export const aiModelKey = createServiceKey<AiModelService>("app/ai-model");
+
+export const providerPresets = {
+  openai: {name: "OpenAI", protocol: "responses", baseUrl: "https://api.openai.com/v1"},
+  deepseek: {name: "DeepSeek", protocol: "chat-completions", baseUrl: "https://api.deepseek.com/v1"},
+  anthropic: {name: "Claude", protocol: "anthropic", baseUrl: "https://api.anthropic.com/v1"},
+  gemini: {name: "Gemini", protocol: "gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta"},
+} as const;
+
+export const modelProtocols = {
+  responses: "Responses API", "chat-completions": "Chat Completions", anthropic: "Messages API", gemini: "GenerateContent",
+} as const;
+
+export function resolveAgentModel(settings: AgentModelSettings, model = settings.defaultModel) {
+  const connection = settings.connections.find(c => c.id === model?.connectionId);
+  const selected = connection?.models.find(m => m.id === model?.modelConfigId);
+  if (!connection || !selected || !model) throw new AgentModelAccessError("model-unavailable");
+  const {protocol, baseUrl, credentialRef} = connection;
+  return {model, provider: connection.name, limit: selected.contextWindow ?? 32768, target: {modelId: selected.modelId, protocol, baseUrl, credentialRef}};
+}
+
+export function normalizeBaseUrl(input: string): string | null {
+  const value = input.trim();
+  if (!/^https?:\/\//i.test(value) || /[?#]/u.test(value)) return null;
+  try {
+    const url = new URL(value);
+    return url.hostname && !url.username && !url.password ? url.href.replace(/\/+$/u, "") : null;
+  } catch {
+    return null;
+  }
+}

@@ -97,6 +97,7 @@ function setup({rejectContentId, editorDefaults = {"plain-text": "plain-text"}} 
       if (provided.has(key)) return provided.get(key);
       if (key === configKey) return config;
       if (key === i18nKey) return undefined;
+      if (key === fixture.requireSdk("@lodestory/sdk/agent-workbench").agentWorkbenchKey) return {};
       if (key === floatingCardsKey) return {};
       if (key === workbenchKey) return workbench;
       if (key === projectStorageKey) return {getFiles: () => null};

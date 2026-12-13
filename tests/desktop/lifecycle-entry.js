@@ -1,3 +1,4 @@
+import {agentModelAccessKey, agentModelSettingsKey} from "@lodestory/sdk/agent-models";
 import {tauriInvokeKey} from "@lodestory/sdk/tauri-invoke";
 import {workbenchKey} from "@lodestory/sdk/workbench";
 import {documentsKey} from "@lodestory/sdk/documents";
@@ -18,6 +19,11 @@ export function installLifecycleTest(runtime) {
   let destroyCalls = 0;
   window.__lodestoryLifecycleTest = {
    invokeBackend(command, args) {return ti.invoke(command, args);},
+   async replaceAgentModels(settings) {
+     const previous = runtime.get(agentModelSettingsKey).getSnapshot();
+     await runtime.get(agentModelAccessKey).saveSettings(settings);
+     return previous;
+   },
    importPluginPackage(path) {return runtime.get(pluginPackagesKey).importFromPath(path);},
    listPluginPackages() {return runtime.get(pluginPackagesKey).list();},
    pluginVersion(id) {return runtime.get(pluginRuntimeKey).getPluginVersion(id);},

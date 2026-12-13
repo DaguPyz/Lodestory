@@ -1,3 +1,6 @@
+import {agentToolsKey} from "@lodestory/sdk/agent-tools";
+import {agentWorkbenchKey} from "@lodestory/sdk/agent-workbench";
+import {registerAgentActions} from "./agentActions";
 import {i18nKey} from "@lodestory/sdk/i18n";
 import type {Plugin} from "@lodestory/sdk";
 import {flushSync} from "react-dom";
@@ -36,6 +39,7 @@ export type AssetSessionResources = {
 
 /** Owns project asset records, type templates, field definitions, and property values. */
 export function createAssetManagementPlugin(): Plugin {
+  const agentActions: (() => void | Promise<void>)[] = [];
   let alive = true;
   let removeNavigation: (() => void) | undefined;
   let removeMain: (() => void) | undefined;
@@ -49,7 +53,8 @@ export function createAssetManagementPlugin(): Plugin {
   return {
     id: "asset-management",
     version: "0.1.0",
-    requires: [layoutKey, workbenchKey, projectStorageKey, contextMenuKey, projectSearchKey, backgroundTasksKey, i18nKey, workbenchTabsKey],
+    requires: [layoutKey, workbenchKey, projectStorageKey, contextMenuKey, projectSearchKey, backgroundTasksKey, i18nKey, workbenchTabsKey, agentToolsKey],
+    runtimeRequires: [agentWorkbenchKey],
     provides: [assetCatalogKey, assetEditorKey],
     async activate(context) {
       alive = true;
@@ -83,6 +88,11 @@ export function createAssetManagementPlugin(): Plugin {
         const current = workbench.getSnapshot();
         return alive && sessions.get(sessionId) === resource && current.session?.id === sessionId && current.active && !current.busy;
       }
+
+      registerAgentActions(context, panels.service, id => {
+        const resource = sessions.get(id);
+        return resource && canUseSession(id, resource) ? resource : undefined;
+      }, agentActions);
 
       async function closeAssetContent(
         sessionId: string, resource: AssetSessionResources,
@@ -323,6 +333,9 @@ export function createAssetManagementPlugin(): Plugin {
     async deactivate() {
       alive = false;
       const errors: unknown[] = [];
+      for (const remove of agentActions.splice(0).reverse()) {
+        try { await remove(); } catch (error) { errors.push(error); }
+      }
       const unregisterTabs = removeTabs;
       removeTabs = undefined;
       try { unregisterTabs?.(); } catch (error) { errors.push(error); }

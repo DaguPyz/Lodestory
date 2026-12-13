@@ -20,7 +20,8 @@ function useWorkbench(workbench: WorkbenchService) {
   return useSyncExternalStore(workbench.subscribe, workbench.getSnapshot, workbench.getSnapshot);
 }
 
-function ProjectFilesForSession({t, workbench, model, active, shortcuts}: {
+function ProjectFilesForSession({t, workbench, model, active, shortcuts, onReference}: {
+  onReference(sessionId: string, path: string): Promise<void>;
   workbench: WorkbenchService;
   t: Translate;
   model: ProjectManagementModel;
@@ -31,6 +32,7 @@ function ProjectFilesForSession({t, workbench, model, active, shortcuts}: {
   const snapshot = useSyncExternalStore(model.subscribe, model.getSnapshot, model.getSnapshot);
   const canInteract = active && workbenchState.active && !workbenchState.busy && !snapshot.blocked;
   return <ProjectTree t={t} shortcuts={shortcuts}
+    onReference={path => onReference(snapshot.sessionId, path)}
     projectName={snapshot.projectName}
     entries={snapshot.entries}
     activeDocumentPath={snapshot.activeDocumentPath}
@@ -54,13 +56,13 @@ function ProjectFilesForSession({t, workbench, model, active, shortcuts}: {
 }
 
 /** Registered as the project's navigation content; layout owns its placement. */
-export function ProjectFiles({i18n, workbench, models, shortcuts, active}: ProjectManagementViewsProps & {shortcuts: ShortcutsService; active: boolean}) {
+export function ProjectFiles({i18n, workbench, models, shortcuts, active, onReference}: ProjectManagementViewsProps & {onReference(sessionId: string, path: string): Promise<void>; shortcuts: ShortcutsService; active: boolean}) {
   const workbenchState = useWorkbench(workbench);
   const t = useTranslation(i18n);
   const session = workbenchState.session;
   const model = session ? models.get(session.id) : undefined;
   if (!session || !model) return null;
-  return <ProjectFilesForSession t={t} key={session.id} workbench={workbench} model={model} active={active} shortcuts={shortcuts} />;
+  return <ProjectFilesForSession onReference={onReference} t={t} key={session.id} workbench={workbench} model={model} active={active} shortcuts={shortcuts} />;
 }
 
 function ProjectDialogsForSession({t, workbench, model}: {t: Translate; workbench: WorkbenchService; model: ProjectManagementModel}) {

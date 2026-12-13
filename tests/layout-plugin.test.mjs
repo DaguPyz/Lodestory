@@ -173,7 +173,7 @@ test("outline navigation switches independently while preserving editor contents
   const workbenchKey = f.requireSdk("@lodestory/sdk/workbench").workbenchKey;
   const layout = f.getService(layoutKey);
   const workbench = f.getService(workbenchKey);
-  assert.deepEqual(Array.from(layout.getSnapshot().contents, entry => entry.role), ["main", "main", "main", "main", "main", "tabs", "navigation", "navigation", "navigation", "actions", "status", "status"]);
+  assert.deepEqual(Array.from(layout.getSnapshot().contents, entry => entry.role), ["main", "main", "main", "main", "main", "tabs", "navigation", "navigation", "navigation", "actions", "actions", "status", "status"]);
   const loadingStatus = layout.getSnapshot().contents.find(({id}) => id === "workbench.loading");
   assert.ok(loadingStatus, "the workbench contributes project startup progress through the generic layout service");
   assert.equal(loadingStatus.role, "status");
@@ -212,7 +212,7 @@ test("outline navigation switches independently while preserving editor contents
   assert.equal(canvas.order, 10);
   assert.ok(!layout.getSnapshot().shownIds.includes(canvas.id), "the body editor remains the default main content");
   assert.deepEqual(Array.from(layout.getSnapshot().contents, entry => entry.id).sort(), [
-    "asset-management.assets", "asset-management.navigation", "asset-management.types", "asset-relation-graph.main", "body-editor.main", "outline-design.navigation", "project-management.files", "timeline.main", "workbench-tabs.tabs", "workbench-toolbar.main", "workbench.loading", "writing-status.status",
+    "agent-workbench.actions", "asset-management.assets", "asset-management.navigation", "asset-management.types", "asset-relation-graph.main", "body-editor.main", "outline-design.navigation", "project-management.files", "timeline.main", "workbench-tabs.tabs", "workbench-toolbar.main", "workbench.loading", "writing-status.status",
   ]);
   assert.ok(f.lifecycle.indexOf("activate:default-layout:complete") < f.lifecycle.indexOf("activate:body-editor:begin"));
   assert.ok(f.lifecycle.indexOf("activate:project-management:complete") < f.lifecycle.indexOf("activate:body-editor:begin"));
@@ -315,7 +315,7 @@ test("outline navigation switches independently while preserving editor contents
   assert.ok(layout.getSnapshot().contents.some(({id}) => id === "workbench.loading"),
     "unmounting the toolbar plugin leaves the workbench-owned loading contribution registered");
   assert.deepEqual(Array.from(layout.getSnapshot().contents, ({id}) => id).sort(), [
-    "asset-management.assets", "asset-management.navigation", "asset-management.types", "body-editor.main", "project-management.files",
+    "agent-workbench.actions", "asset-management.assets", "asset-management.navigation", "asset-management.types", "body-editor.main", "project-management.files",
     "workbench-tabs.tabs", "workbench-toolbar.main", "workbench.loading", "writing-status.status",
   ]);
   await f.createdCores.at(-1).unmount("writing-status");
@@ -370,13 +370,13 @@ test("another provider of layoutKey receives the editor contributions and is inj
     activate(context) { context.provide(layoutKey, service); },
   })});
   f.start(); await flushStartup();
-  assert.equal(contributions.length, 12);
+  assert.equal(contributions.length, 13);
   const loadingStatus = contributions.find(({id}) => id === "workbench.loading");
   assert.ok(loadingStatus, "the workbench uses the supplied layout provider for startup progress");
   assert.equal(loadingStatus.role, "status");
   assert.equal(loadingStatus.order, 100);
   assert.deepEqual(contributions.map(({id}) => id).sort(), [
-    "asset-management.assets", "asset-management.navigation", "asset-management.types", "asset-relation-graph.main", "body-editor.main", "outline-design.navigation", "project-management.files", "timeline.main", "workbench-tabs.tabs", "workbench-toolbar.main", "workbench.loading", "writing-status.status",
+    "agent-workbench.actions", "asset-management.assets", "asset-management.navigation", "asset-management.types", "asset-relation-graph.main", "body-editor.main", "outline-design.navigation", "project-management.files", "timeline.main", "workbench-tabs.tabs", "workbench-toolbar.main", "workbench.loading", "writing-status.status",
   ]);
   const ui = f.getService(f.requireSdk("@lodestory/sdk/ui").uiKey);
   await ui.openPage("editor", {project: {id: "test", name: "test", path: "/test"}});
@@ -388,6 +388,6 @@ test("another provider of layoutKey receives the editor contributions and is inj
   assert.equal(workbenchPage.props.layout, service);
   assert.equal(workbenchPage.props.layout.View, service.View);
   await f.createdCores.at(-1).unmountAll();
-  assert.equal(new Set(removed).size, 12);
+  assert.equal(new Set(removed).size, 13);
   assert.ok(removed.includes("workbench.loading"), "workbench teardown revokes the progress contribution from a replaceable layout");
 });

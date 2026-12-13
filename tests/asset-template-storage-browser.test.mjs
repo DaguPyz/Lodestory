@@ -491,20 +491,20 @@ test("manuscript menus use the right-clicked asset and update when the graph is 
     await escape();
 
     await openMenu("林舟");
-    assert.deepEqual(await menuLabels(), ["保存", "显示补全", "查看关系网"]);
-    assert.equal(await evaluate(`Boolean(${entries}[2].querySelector('.context-menu-icon svg'))`), true);
+    assert.deepEqual(await menuLabels(), ["保存", "显示补全", "添加到 AI 会话", "查看关系网"]);
+    assert.equal(await evaluate(`Boolean(${entries}[3].querySelector('.context-menu-icon svg'))`), true);
     if (process.env.LODESTORY_UI_SCREENSHOTS) {
       await mkdir(process.env.LODESTORY_UI_SCREENSHOTS, {recursive: true});
       const screenshot = await send("Page.captureScreenshot", {format: "png"});
       await writeFile(path.join(process.env.LODESTORY_UI_SCREENSHOTS, "manuscript-asset-context-menu.png"), Buffer.from(screenshot.data, "base64"));
     }
-    await evaluate(`${entries}[2].click()`);
+    await evaluate(`${entries}[3].click()`);
     await waitFor(() => evaluate(`document.querySelector('${center} h2')?.textContent === "林舟"`), "The manuscript did not open its asset graph.");
     await evaluate(`${draftTab}.click()`);
 
     await openMenu("御风诀");
-    assert.deepEqual(await menuLabels(), ["保存", "显示补全", "查看关系网 · 功法", "查看关系网 · 人物"]);
-    await evaluate(`${entries}[2].click()`);
+    assert.deepEqual(await menuLabels(), ["保存", "显示补全", "添加到 AI 会话 · 功法", "查看关系网 · 功法", "添加到 AI 会话 · 人物", "查看关系网 · 人物"]);
+    await evaluate(`${entries}[3].click()`);
     await waitFor(() => evaluate(`document.querySelector('${center} .timeline-focus-asset-type')?.textContent === "功法"`),
       "The graph did not use the selected same-name asset.");
     assert.equal(await evaluate(`${graphTabs}.length`), 1);
@@ -516,7 +516,10 @@ test("manuscript menus use the right-clicked asset and update when the graph is 
     assert.equal(await evaluate(`${graphTabs}.length`), 0);
     await escape();
     await openMenu("林舟");
-    assert.deepEqual(await menuLabels(), ["保存", "显示补全"]);
+    assert.deepEqual(await menuLabels(), ["保存", "显示补全", "添加到 AI 会话"]);
+    await evaluate(`${entries}[2].click()`);
+    await waitFor(() => evaluate(`document.querySelector('.agent-references summary')?.textContent.includes('林舟')`),
+      "The selected asset was not added to the Agent draft.");
     assert.deepEqual(pageErrors, []);
   });
 });

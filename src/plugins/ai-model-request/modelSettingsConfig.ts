@@ -1,20 +1,8 @@
+import {modelProtocols, normalizeBaseUrl, providerPresets} from "@lodestory/sdk/agent-models";
 import type {
   AgentModel, AgentModelConnection, AgentModelSelection, AgentModelSettings,
 } from "@lodestory/sdk/agent-models";
 import type {ConfigItem} from "@lodestory/sdk/config";
-
-export const openAiBaseUrl = "https://api.openai.com/v1";
-
-export function normalizeBaseUrl(input: string): string | null {
-  const value = input.trim();
-  if (!/^https?:\/\//i.test(value) || /[?#]/u.test(value)) return null;
-  try {
-    const url = new URL(value);
-    return url.hostname && !url.username && !url.password ? url.href.replace(/\/+$/u, "") : null;
-  } catch {
-    return null;
-  }
-}
 
 function hasFields(value: unknown, names: readonly string[]): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -26,14 +14,17 @@ function isNonEmptyText(value: unknown): value is string {
 }
 
 function isModel(value: unknown): value is AgentModel {
-  return hasFields(value, ["id", "modelId"]) && isNonEmptyText(value.id) && isNonEmptyText(value.modelId);
+  return (hasFields(value, ["id", "modelId"]) || hasFields(value, ["id", "modelId", "contextWindow"])
+    && typeof value.contextWindow === "number" && Number.isSafeInteger(value.contextWindow) && value.contextWindow >= 1024) && isNonEmptyText(value.id) && isNonEmptyText(value.modelId);
 }
 
 function isConnection(value: unknown): value is AgentModelConnection {
   return hasFields(value, ["id", "name", "provider", "baseUrl", "protocol", "credentialRef", "models"])
     && isNonEmptyText(value.id) && isNonEmptyText(value.name) && isNonEmptyText(value.baseUrl)
-    && value.protocol === "responses"
-    && (value.provider === "openai" && value.baseUrl === openAiBaseUrl
+    && isNonEmptyText(value.protocol) && Object.prototype.hasOwnProperty.call(modelProtocols, value.protocol)
+    && (isNonEmptyText(value.provider) && Object.prototype.hasOwnProperty.call(providerPresets, value.provider)
+      && providerPresets[value.provider as keyof typeof providerPresets].baseUrl === value.baseUrl
+      && providerPresets[value.provider as keyof typeof providerPresets].protocol === value.protocol
       || value.provider === "custom" && normalizeBaseUrl(value.baseUrl) === value.baseUrl)
     && (value.credentialRef === null || isNonEmptyText(value.credentialRef))
     && Array.isArray(value.models) && value.models.every(isModel)

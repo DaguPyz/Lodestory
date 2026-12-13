@@ -1,3 +1,5 @@
+import {agentToolsKey} from "@lodestory/sdk/agent-tools";
+import {countDocumentCharacters} from "./countDocumentCharacters";
 import {useCallback, useSyncExternalStore} from "react";
 import type {Plugin} from "@lodestory/sdk";
 import {documentsKey, type DocumentWorkspace, type DocumentsService} from "@lodestory/sdk/documents";
@@ -13,11 +15,12 @@ const contentId = "writing-status.status";
 
 /** Writing status reads the current document directly from the documents workspace. */
 export function createWritingStatusPlugin(): Plugin {
+  let removeTool: (() => Promise<void>) | undefined;
   let removeContent: (() => void) | undefined;
   return {
     id: "writing-status",
     version: "0.1.0",
-    requires: [workbenchKey, documentsKey, layoutKey, bodyEditorKey, i18nKey],
+    requires: [workbenchKey, documentsKey, layoutKey, bodyEditorKey, i18nKey, agentToolsKey],
     provides: [],
     activate(context) {
       const workbench = context.get(workbenchKey);
@@ -25,6 +28,16 @@ export function createWritingStatusPlugin(): Plugin {
       const layout = context.get(layoutKey);
       const bodyEditor = context.get(bodyEditorKey);
       const i18n = context.get(i18nKey);
+      removeTool = context.track(context.get(agentToolsKey).registerTool({
+        name: "countCharacters",
+        description: "统计传入正文的字数，忽略空白字符，计入标点。",
+        parameters: {type: "object", properties: {text: {type: "string", description: "需要统计的正文"}},
+          required: ["text"], additionalProperties: false},
+        async execute({text}) {
+          if (typeof text !== "string") throw new Error("请提供需要统计的正文。");
+          return {count: countDocumentCharacters(text)};
+        },
+      }));
       const content: LayoutContent = {
         id: contentId,
         title: "写作状态",
@@ -34,7 +47,9 @@ export function createWritingStatusPlugin(): Plugin {
       };
       removeContent = context.track(layout.registerContent(content));
     },
-    deactivate() {
+    async deactivate() {
+      await removeTool?.();
+      removeTool = undefined;
       const remove = removeContent;
       removeContent = undefined;
       remove?.();

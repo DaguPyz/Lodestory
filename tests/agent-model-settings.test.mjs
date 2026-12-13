@@ -4,7 +4,7 @@ import {createMainFixture, deferred} from "./helpers/mainStartupFixture.mjs";
 
 function createEditorFixture() {
   const fixture = createMainFixture({sameRealm: true});
-  const {agentModelSettingsConfig} = fixture.loadModule("plugins/agent-model-settings/modelSettingsConfig.ts");
+  const {agentModelSettingsConfig} = fixture.loadModule("plugins/ai-model-request/modelSettingsConfig.ts");
   const {createModelSettingsEditor} = fixture.loadModule("plugins/agent-model-settings/modelSettingsEditor.ts");
   let saved = agentModelSettingsConfig.defaultValue;
   let rejectSave = false;
@@ -22,6 +22,7 @@ function createEditorFixture() {
   };
   const access = {
     available: true,
+    saveSettings: value => config.set(agentModelSettingsConfig, value),
     async storeCredential(baseUrl, apiKey) {
       const reference = "stored_" + (++lastCredential);
       credentials.set(reference, {baseUrl, apiKey});
@@ -138,7 +139,7 @@ test("model discovery is scoped to the current provider and imports only selecte
   pending.resolve(["writer-ultra"]);
   await firstRequest;
   assert.deepEqual(requests[1].input, {
-    baseUrl: "https://team.test/v1", credentialRef: saved.connections[1].credentialRef, apiKey: undefined,
+    protocol: "responses", baseUrl: "https://team.test/v1", credentialRef: saved.connections[1].credentialRef, apiKey: undefined,
   });
   assert.deepEqual(editor.getSnapshot().catalog.modelIds, ["team-pro", "team-fast", "team-long"]);
   assert.equal(config.getSnapshot(), saved);
@@ -243,4 +244,35 @@ test("deleting a tested model or its provider ignores late results without cance
   await Promise.all([nextCatalog, nextTest]);
   assert.equal(editor.getSnapshot().catalog, null);
   assert.equal(editor.getSnapshot().testResults.size, 0);
+});
+
+test("model provider presets and edited protocols only take effect after saving", async () => {
+  const {editor, config, requests, addConnection, agentModelSettingsConfig} = createEditorFixture();
+  const connection = addConnection("网关", "https://writer.test/v1", "test-key", "shared");
+  const id = connection.models[0].id;
+  editor.setDefault(id);
+  await editor.save();
+  const saved = config.getSnapshot();
+  assert.ok(agentModelSettingsConfig.validate(saved));
+  assert.equal(saved.connections[0].protocol, "responses");
+  editor.setProtocol("chat-completions");
+  editor.setWindow(id, 64000);
+  await editor.test(id);
+  assert.equal(requests.at(-1).input.protocol, "chat-completions");
+  assert.equal(config.getSnapshot(), saved);
+  await editor.save();
+  const next = config.getSnapshot();
+  assert.equal(next.connections[0].models[0].contextWindow, 64000);
+  assert.equal(next.connections[0].protocol, "chat-completions");
+  assert.equal(next.connections[0].credentialRef, saved.connections[0].credentialRef);
+  assert.deepEqual(next.defaultModel, saved.defaultModel);
+  for (const [provider, protocol] of [["deepseek", "chat-completions"], ["anthropic", "anthropic"], ["gemini", "gemini"], ["openai", "responses"]]) {
+    editor.setProvider(provider);
+    editor.setField("apiKey", "temporary");
+    await editor.test(id);
+    assert.equal(requests.at(-1).input.protocol, protocol);
+    assert.equal(requests.at(-1).input.credentialRef, null);
+    assert.equal(config.getSnapshot(), next);
+  }
+  await editor.dispose();
 });

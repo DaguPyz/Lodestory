@@ -34,7 +34,7 @@ describe("Agent 模型配置", () => {
       }
       response.writeHead(request.headers.authorization === "Bearer " + testKey ? 200 : 401,
         {"Content-Type": "application/json"});
-      response.end(JSON.stringify({object: "response", status: "completed", output: []}));
+      response.end(JSON.stringify({id: "resp_fixture", model: body.model, object: "response", status: "completed", output: []}));
     });
     await new Promise((resolve, reject) => {
       server.once("error", reject);
@@ -152,7 +152,7 @@ describe("Agent 模型配置", () => {
       assert.equal(saved.defaultModel.modelConfigId, connection.models[0].id);
       assert.equal(JSON.stringify(saved).includes(testKey), false);
 
-      await $("button=关闭").click();
+      await (await $(".agent-model-settings-footer")).$("button=关闭").click();
       await $("h2=模型配置").waitForDisplayed({reverse: true});
       await openModelSettings();
       await $("button=配置厂商").click();
@@ -203,7 +203,7 @@ describe("Agent 模型配置", () => {
         },
         {
           status: 200,
-          body: JSON.stringify({object: "response", status: "failed", output: [], error: {
+          body: JSON.stringify({id: "resp_fixture", model: "A", object: "response", status: "failed", output: [], error: {
             code: "server_error", message: "The service failed to initialize the model.",
           }}),
           summary: "模型服务未能完成请求", details: "HTTP 200 · server_error",
@@ -264,7 +264,7 @@ describe("Agent 模型配置", () => {
         await browser.saveScreenshot(process.env.LODESTORY_PROVIDER_LOGO_SHOT);
       }
 
-      await $("button=关闭").click();
+      await (await $(".agent-model-settings-footer")).$("button=关闭").click();
       await $("h2=模型配置").waitForDisplayed({reverse: true});
       await openModelSettings();
       const deleteFirst = () => $(`button[aria-label="删除型号 ${firstModel}"]`);

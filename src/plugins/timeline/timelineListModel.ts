@@ -12,7 +12,7 @@ type TimelineListCollection = {
   load(): Promise<boolean>;
   create(id: string, content: string): Promise<TimelineListFile | null>;
   delete(id: string): Promise<boolean>;
-  save(id: string): Promise<boolean>;
+  save(id: string, content?: string): Promise<boolean>;
   saveOrder(ids: readonly string[]): Promise<boolean>;
   clearError(): void;
   dispose(): void;
@@ -303,14 +303,12 @@ export function createTimelineListModel(collection: TimelineListCollection, opti
     }
   }
 
-  async function create(): Promise<boolean> {
-    if (!alive || !createDraft || snapshot.busy) return false;
-    const draft = createDraft;
+  async function persistNew(draft: TimelineCreateDraft): Promise<boolean> {
     const title = draft.title.trim();
     const summary = draft.summary.trim();
     if (!isCanonicalUuid(draft.id) || !isUtcRfc3339(draft.createdAt)
       || [...title].length < 1 || [...title].length > 60 || [...summary].length > 200) return false;
-    failure = {kind: "create"};
+    failure = draft === createDraft ? {kind: "create"} : {kind: "load"};
     const file: StoredTimeline = Object.freeze({
       format: FORMAT,
       schemaVersion: SCHEMA_VERSION,
@@ -324,15 +322,39 @@ export function createTimelineListModel(collection: TimelineListCollection, opti
       const createdFile = await collection.create(draft.id, serializeTimeline(file));
       if (!alive) return false;
       if (!createdFile) { publish(); return false; }
-      createDraft = null;
-      publish();
-      selectedId = createdFile.id;
+      if (createDraft === draft) {
+        createDraft = null;
+        selectedId = createdFile.id;
+      }
       publish();
       return true;
     } catch {
       if (alive) publish();
       return false;
     }
+  }
+
+  function create(): Promise<boolean> {
+    return alive && createDraft && !snapshot.busy ? persistNew(createDraft) : Promise.resolve(false);
+  }
+
+  // Background creation must not take over the author's draft or switch the canvas.
+  async function createEntry(title: string, summary: string): Promise<string | null> {
+    if (!alive || createDraft || snapshot.busy) return null;
+    const id = createId();
+    return await persistNew({id, createdAt: now(), title, summary}) ? id : null;
+  }
+
+  async function updateEntry(id: string, title: string, summary: string): Promise<boolean> {
+    const entry = snapshot.entries.find(item => item.id === id);
+    if (!alive || createDraft || snapshot.busy || entry?.saveState !== "saved") return false;
+    const next = validateTimelineFile({
+      format: FORMAT, schemaVersion: SCHEMA_VERSION, id, title: title.trim(), summary,
+      createdAt: entry.createdAt, updatedAt: now(),
+    }, id);
+    if (!next.entry) return false;
+    failure = {kind: "save", id};
+    return collection.save(id, serializeTimeline(next.entry));
   }
 
   async function remove(id: string): Promise<boolean> {
@@ -414,6 +436,8 @@ export function createTimelineListModel(collection: TimelineListCollection, opti
     updateCreateDraft,
     cancelCreate,
     create,
+    createEntry,
+    updateEntry,
     remove,
     move,
     save,

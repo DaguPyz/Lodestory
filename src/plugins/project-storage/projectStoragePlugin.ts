@@ -63,6 +63,11 @@ export function createProjectStoragePlugin(): Plugin {
                     let managed!: StorageSession;
                     const files = createProjectFiles(ti, session.project.path, {
                         canMutate: () => canMutate(session.id, managed), canLoad: () => canLoad(session.id, managed),
+                        canFinishWrite: () => {
+                            const state = workbench.getSnapshot();
+                            return alive && !managed.disposed && !managed.staged && !managed.leaving
+                                && state.busy && state.session?.id === session.id;
+                        },
                     });
                     managed = {files, staged: true, leaving: false, disposed: false};
                     sessions.set(session.id, managed);

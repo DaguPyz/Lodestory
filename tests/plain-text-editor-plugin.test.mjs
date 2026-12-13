@@ -7,6 +7,8 @@ test("plain text editor registers only TXT and loads its own component on demand
   const fixture = createMainFixture({moduleMocks: {
     "plugins/plain-text-editor/PlainTextEditor.tsx": {default: PlainTextStub},
   }});
+  const {agentWorkbenchKey} = fixture.requireSdk("@lodestory/sdk/agent-workbench");
+  const {documentsKey} = fixture.requireSdk("@lodestory/sdk/documents");
   const {bodyEditorKey} = fixture.requireSdk("@lodestory/sdk/body-editor");
   const {i18nKey} = fixture.requireSdk("@lodestory/sdk/i18n");
   const {workbenchKey} = fixture.requireSdk("@lodestory/sdk/workbench");
@@ -28,10 +30,12 @@ test("plain text editor registers only TXT and loads its own component on demand
   }};
   const plugin = createPlainTextEditorPlugin();
   assert.equal(plugin.id, "plain-text-editor");
-  assert.deepEqual(Array.from(plugin.requires), [bodyEditorKey, i18nKey, floatingCardsKey, workbenchKey]);
+  assert.deepEqual(Array.from(plugin.requires), [bodyEditorKey, i18nKey, floatingCardsKey, workbenchKey, agentWorkbenchKey, documentsKey]);
   const editorServices = {
-    id: "test-editor-services", version: "0.1.0", requires: [], provides: [bodyEditorKey, i18nKey, workbenchKey],
+    id: "test-editor-services", version: "0.1.0", requires: [], provides: [bodyEditorKey, i18nKey, workbenchKey, agentWorkbenchKey, documentsKey],
     activate(context) {
+      context.provide(agentWorkbenchKey, {});
+      context.provide(documentsKey, {getWorkspace: () => null});
       context.provide(bodyEditorKey, service);
       context.provide(i18nKey, i18n);
       context.provide(workbenchKey, {getSnapshot: () => ({session: {id: "session"}})});

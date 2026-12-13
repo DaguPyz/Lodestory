@@ -64,8 +64,8 @@ export type ProjectFiles = {
     create(path: string, bytes: ProjectFileData, options?: ProjectFileCreateOptions): Promise<ProjectFile | null>;
     /** Edit a buffer previously read/created and schedule autosave. Use save/saveState to observe persistence. */
     write(path: string, bytes: ProjectFileData, options?: ProjectFileAccessOptions): boolean;
-    /** Flush the shared buffer. Explicit saves may finish during a project transition. */
-    save(path: string): Promise<boolean>;
+    /** Flush the shared buffer. A participant may flush pending bytes during beforeLeave only against its exact buffer snapshot. */
+    save(path: string, final?: {expected: ProjectFile; data: ProjectFileData}): Promise<boolean>;
     saveAll(): Promise<boolean>;
     delete(path: string, options?: { discardChanges?: boolean }): Promise<boolean>;
     list(path: string): Promise<ProjectDirectoryListing | null>;

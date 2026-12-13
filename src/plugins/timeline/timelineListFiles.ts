@@ -348,9 +348,16 @@ export function createTimelineListFiles(source: ProjectFiles) {
     }
   }
 
-  async function save(id: string): Promise<boolean> {
-    if (!alive || snapshot.blocked) return false;
-    const saved = await source.save(timelinePath(id));
+  async function save(id: string, content?: string): Promise<boolean> {
+    const path = timelinePath(id);
+    if (!alive || snapshot.blocked || !knownPaths.has(path)) return false;
+    error = null;
+    if (content !== undefined && !source.write(path, encodeUtf8(content))) {
+      error = source.getSnapshot().error ?? "更新时间线文件失败。";
+      publish();
+      return false;
+    }
+    const saved = await source.save(path);
     if (alive && !saved) {
       const current = source.getSnapshot();
       const file = current.files.find(item => item.path === timelinePath(id));

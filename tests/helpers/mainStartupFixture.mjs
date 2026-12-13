@@ -1,3 +1,6 @@
+import Ajv from "ajv";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -381,7 +384,7 @@ export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSe
       document,
       window,
       BroadcastChannel: Channel,
-      AbortController,
+      AbortController, AbortSignal,
       setTimeout,
       clearTimeout,
       Promise,
@@ -402,6 +405,9 @@ export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSe
         const uiImport = resolveUiPackageImport(specifier, load);
         if (uiImport.handled) return uiImport.value;
         if (specifier.startsWith("@lodestory/sdk")) return sdk.requireSdk(specifier, relativePath);
+        if (specifier === "ajv") return Ajv;
+        if (specifier === "react-markdown") return Markdown;
+        if (specifier === "remark-gfm") return remarkGfm;
         if (specifier === "react") return React;
         if (specifier === "react-dom/client") return ReactDOM;
         if (specifier === "react/jsx-runtime" || specifier === "react/jsx-dev-runtime") {

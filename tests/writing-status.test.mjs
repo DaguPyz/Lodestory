@@ -77,6 +77,8 @@ test("writing status follows the public body main visibility and preserves the p
     subscribe: () => () => {},
   };
   const services = new Map([[workbenchKey, workbench], [documentsKey, documents], [bodyEditorKey, bodyEditor], [layoutKey, layout], [i18nKey, i18n]]);
+  const tools = fixture.loadModule("plugins/agent-tools/agentToolsPlugin.ts").createAgentTools();
+  services.set(fixture.requireSdk("@lodestory/sdk/agent-tools").agentToolsKey, tools.service);
   const plugin = fixture.loadModule("plugins/writing-status/writingStatusPlugin.tsx").createWritingStatusPlugin();
   plugin.activate({get: key => services.get(key), track: contribution => contribution});
 
@@ -101,6 +103,13 @@ test("writing status follows the public body main visibility and preserves the p
   const restoredText = textContent(EditorStatusBar({document, text: "正文", showDocumentDetails: visibilityProp(), i18n}));
   assert.match(restoredText, /已保存/);
   assert.match(restoredText, /文稿 2 字/);
-  plugin.deactivate();
+  const scope = {projectSessionId: session.id, sessionId: "chat"};
+  const [tool] = tools.service.listTools(scope);
+  assert.equal(tool.name, "countCharacters");
+  const invoke = args => tools.service.invokeTool({...scope, ...tool, turnId: "turn", callId: "call", args, signal: new AbortController().signal});
+  assert.equal((await invoke({text: "春风 又绿。"})).value.count, 5);
+  assert.equal((await invoke({})).ok, false);
+  await plugin.deactivate();
+  assert.equal(tools.service.listTools(scope).length, 0);
   await stop();
 });

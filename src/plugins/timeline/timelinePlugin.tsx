@@ -5,6 +5,7 @@ import type {Plugin} from "@lodestory/sdk";
 import {canvasKey, type CanvasService} from "@lodestory/sdk/canvas";
 import {contextMenuKey, type ContextMenuService} from "@lodestory/sdk/context-menu";
 import {assetCatalogKey, type AssetCatalogService} from "@lodestory/sdk/asset-catalog";
+import {agentToolsKey} from "@lodestory/sdk/agent-tools";
 import {layoutKey} from "@lodestory/sdk/layout";
 import {workbenchKey, type WorkbenchService} from "@lodestory/sdk/workbench";
 import {workbenchTabsKey} from "@lodestory/sdk/workbench-tabs";
@@ -18,6 +19,7 @@ import {createTimelineAxisStore, type TimelineAxisSettings, type TimelineAxisSto
 import {createTimelineEventStore, type TimelineEvent, type TimelineEventStore} from "./timelineEventStore";
 import {timelineValueAtOffset} from "./timelineAxisGeometry";
 import {createTimelineCanvasView, TimelineCanvas} from "./TimelineCanvas";
+import {registerTimelineTools} from "./agentActions";
 import "./timeline.css";
 
 const MAIN_CONTENT_ID = "timeline.main";
@@ -38,7 +40,7 @@ type TimelineOpenState = Readonly<{
 }>;
 const INITIAL_OPEN_STATE: TimelineOpenState = Object.freeze({generation: 0, eventTarget: null});
 
-type TimelineSessionResources = {
+export type TimelineSessionResources = {
   sessionId: string;
   model: TimelineModel;
   publicModel: TimelineListModel;
@@ -82,12 +84,13 @@ export function createTimelinePlugin(): Plugin {
   let removeMain: (() => void) | undefined;
   let removeTabs: (() => void) | undefined;
   let removeParticipant: (() => Promise<void>) | undefined;
+  const removeTools: (() => Promise<void>)[] = [];
   const sessions = new Map<string, TimelineSessionResources>();
 
   return {
     id: "timeline",
     version: "0.1.0",
-    requires: [layoutKey, workbenchKey, projectStorageKey, canvasKey, contextMenuKey, assetCatalogKey, projectSearchKey, i18nKey, workbenchTabsKey],
+    requires: [layoutKey, workbenchKey, projectStorageKey, canvasKey, contextMenuKey, assetCatalogKey, projectSearchKey, i18nKey, workbenchTabsKey, agentToolsKey],
     provides: [timelineKey],
     activate(context) {
       alive = true;
@@ -99,6 +102,10 @@ export function createTimelinePlugin(): Plugin {
       const contextMenus = context.get(contextMenuKey);
       const assetCatalog = context.get(assetCatalogKey);
       const search = context.get(projectSearchKey);
+      function activeSession(id: string) {
+        const current = workbench.getSnapshot();
+        return alive && current.session?.id === id && current.active && !current.busy ? sessions.get(id) : undefined;
+      }
       const tabSource = context.track(context.get(workbenchTabsKey).registerSource({
         id: "timeline",
         mainId: MAIN_CONTENT_ID,
@@ -235,11 +242,7 @@ export function createTimelinePlugin(): Plugin {
             searchListeners: new Set(),
           };
           let removeSearch: (() => void) | undefined;
-          const canMutate = () => {
-            if (!alive || sessions.get(session.id) !== resource) return false;
-            const current = workbench.getSnapshot();
-            return current.session?.id === session.id && current.active && !current.busy;
-          };
+          const canMutate = () => activeSession(session.id) === resource;
           resource.publicModel = Object.freeze({
             getSnapshot() { return resource.snapshot; },
             subscribe(listener: () => void) {
@@ -361,6 +364,8 @@ export function createTimelinePlugin(): Plugin {
         },
       }));
 
+      registerTimelineTools(context, activeSession, assetCatalog, removeTools);
+
       function showTimeline(sessionId: string, timelineId: string, eventId?: string) {
         const current = workbench.getSnapshot();
         const resource = sessions.get(sessionId);
@@ -442,6 +447,9 @@ export function createTimelinePlugin(): Plugin {
     async deactivate() {
       alive = false;
       const errors: unknown[] = [];
+      for (const remove of removeTools.splice(0).reverse()) {
+        try { await remove(); } catch (error) { errors.push(error); }
+      }
       const unregisterTabs = removeTabs;
       removeTabs = undefined;
       try { unregisterTabs?.(); } catch (error) { errors.push(error); }

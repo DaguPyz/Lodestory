@@ -17,6 +17,10 @@ const publicEntries = {
   "@lodestory/sdk/tauri-invoke": ["tauri-invoke.ts"],
   "@lodestory/sdk/config": ["config.ts"],
   "@lodestory/sdk/agent-models": ["agent-models.ts"],
+  "@lodestory/sdk/agent-context": ["agent-context.ts"],
+  "@lodestory/sdk/agent-core": ["agent-core.ts"],
+  "@lodestory/sdk/agent-tools": ["agent-tools.ts"],
+  "@lodestory/sdk/agent-workbench": ["agent-workbench.ts"],
   "@lodestory/sdk/i18n": ["i18n.ts"],
   "@lodestory/sdk/context-menu": ["context-menu.ts"],
   "@lodestory/sdk/documents": ["documents.ts"],
@@ -97,6 +101,7 @@ export function createSdkLoader({ modules = new Map(), globals = {} } = {}) {
     modules.set(path, exports);
     evaluatedModules.push(relativePath);
     vm.runInNewContext(compiled, {
+      URL,
       exports,
       require(specifier) {
         imports.push({ from: relativePath, specifier });

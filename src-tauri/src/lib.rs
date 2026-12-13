@@ -43,6 +43,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             app.manage(app_tasks::create()?);
+            app.manage(std::sync::Arc::new(agent_model_access::Turns::default()));
             app.manage(std::sync::Arc::new(agent_model_access::ModelRequests::default()));
             let directory = app.path().app_config_dir()?;
             #[cfg(not(feature = "desktop-e2e"))]
@@ -84,6 +85,10 @@ pub fn run() {
             app_settings::commit_app_settings,
             agent_model_access::store_agent_model_credential,
             agent_model_access::remove_agent_model_credential,
+            agent_model_access::start_agent_model_generate,
+            agent_model_access::start_agent_turn,
+            agent_model_access::cancel_agent_turn,
+            agent_model_access::answer_agent_tool,
             agent_model_access::start_agent_model_test,
             agent_model_access::start_agent_model_list,
             agent_model_access::cancel_agent_model_request,

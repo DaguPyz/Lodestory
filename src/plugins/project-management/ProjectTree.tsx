@@ -24,6 +24,7 @@ type ProjectTreeProps = {
   onNewDocument: (parentPath?: string) => void;
   onNewDirectory: (parentPath?: string) => void;
   onDeleteDocument: (path: string) => void;
+  onReference: (path: string) => Promise<void>;
   onRename: (path: string) => void;
   onReload: () => void;
 };
@@ -42,7 +43,7 @@ function creationItems(t: Translate, contextPath: string, disabled: boolean,
 function TreeNode({
   t,
   node, depth, renameShortcut, newDocumentShortcut, activeDocumentPath, selectedPath, openingPath, expanded, onSelectEntry, onToggleFolder, onOpenDocument, onNewDocument, onNewDirectory, onDeleteDocument, newDisabled, loading, deletingPath,
-  onRename,
+  onRename, onReference,
 }: {
   t: Translate;
   node: ProjectTreeEntry;
@@ -62,6 +63,7 @@ function TreeNode({
   newDisabled: boolean;
   loading: boolean;
   deletingPath: string | null;
+  onReference: ProjectTreeProps["onReference"];
   onRename: ProjectTreeProps["onRename"];
 }) {
   const indentation = { "--cmp-tree-depth": depth } as CSSProperties;
@@ -101,7 +103,7 @@ function TreeNode({
               activeDocumentPath={activeDocumentPath} selectedPath={selectedPath} openingPath={openingPath}
               onSelectEntry={onSelectEntry} onOpenDocument={onOpenDocument}
               onNewDocument={onNewDocument} onNewDirectory={onNewDirectory} onDeleteDocument={onDeleteDocument}
-              onRename={onRename} newDisabled={newDisabled} loading={loading} deletingPath={deletingPath}
+              onRename={onRename} onReference={onReference} newDisabled={newDisabled} loading={loading} deletingPath={deletingPath}
             />
           )) : <li className="file-tree-empty" style={{ "--cmp-tree-depth": depth + 1 } as CSSProperties}>{t("暂无文档")}</li>}
         </ul>}
@@ -118,6 +120,8 @@ function TreeNode({
       <ContextMenuRegion context={node.path} label={t("{name}文档操作", {values: {name: node.name}})} items={[
         { id: "open", label: t("打开文档"), icon: <Icon name="file" />, disabled: loading || deleting || openingPath === node.path, restoreFocus: false,
           onSelect: (path) => { if (!loading && !deleting && openingPath !== path && node.path === path) return onOpenDocument(path); } },
+        {id: "reference-document", label: "添加到 AI 会话", disabled: loading || deleting, restoreFocus: false,
+          onSelect: path => onReference(path)},
         ...creationItems(t, node.path, newDisabled || deleting || loading, onNewDocument, onNewDirectory, parentPath, newDocumentShortcut),
         {id: "rename-file", label: t("重命名文件"), shortcut: renameShortcut, disabled: newDisabled || deleting || loading,
           restoreFocus: false, onSelect: path => { if (!newDisabled && !deleting && !loading && node.path === path) onRename(path); }},
@@ -153,7 +157,7 @@ function TreeNode({
 }
 
 export function ProjectTree({ t = sourceText, shortcuts, projectName, entries, activeDocumentPath, openingPath, loading, error, active, newDisabled, deletingPath,
-  lastRename, onOpenDocument, onSelectFolder, onNewDocument, onNewDirectory, onDeleteDocument, onRename, onReload }: ProjectTreeProps) {
+  lastRename, onOpenDocument, onSelectFolder, onNewDocument, onNewDirectory, onDeleteDocument, onRename, onReference, onReload }: ProjectTreeProps) {
   const [expanded, setExpanded] = useState(() => new Set([""]));
   const [selectedPath, setSelectedPath] = useState<string | null>(activeDocumentPath);
   const tree = useRef<HTMLElement>(null);
@@ -239,7 +243,7 @@ export function ProjectTree({ t = sourceText, shortcuts, projectName, entries, a
               onSelectEntry={setSelectedPath}
               onOpenDocument={path => { if (canInteract) return onOpenDocument(path); }}
               onNewDocument={path => { if (canInteract && !newDisabled) onNewDocument(path); }}
-              onNewDirectory={newDirectory} onDeleteDocument={onDeleteDocument} onRename={onRename}
+              onNewDirectory={newDirectory} onDeleteDocument={onDeleteDocument} onRename={onRename} onReference={onReference}
               newDisabled={newDisabled || !canInteract} loading={!canInteract} deletingPath={deletingPath}
             />
           </ul>}

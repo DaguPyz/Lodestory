@@ -1,3 +1,4 @@
+import {agentWorkbenchKey} from "@lodestory/sdk/agent-workbench";
 import {tauriInvokeKey} from "@lodestory/sdk/tauri-invoke";
 import {listDocuments} from "./projectFilesApi";
 import {i18nKey} from "@lodestory/sdk/i18n";
@@ -17,7 +18,7 @@ import "./project-management.css";
 export function createProjectManagementPlugin(): Plugin {
     let cleanup: (() => Promise<void>) | undefined;
     return {
-        id: "project-management", version: "0.1.0", requires: [workbenchKey, documentsKey, layoutKey, uiKey, projectSearchKey, shortcutsKey, i18nKey, tauriInvokeKey], provides: [projectDocumentCatalogKey],
+        id: "project-management", version: "0.1.0", requires: [workbenchKey, documentsKey, layoutKey, uiKey, projectSearchKey, shortcutsKey, i18nKey, tauriInvokeKey], runtimeRequires: [agentWorkbenchKey], provides: [projectDocumentCatalogKey],
         activate(context) {
             const workbench = context.get(workbenchKey);
             const documents = context.get(documentsKey);
@@ -190,7 +191,13 @@ export function createProjectManagementPlugin(): Plugin {
             removers.push(context.track(layout.registerContent({
                 id: "project-management.files", title: "工程文件", role: "navigation",
                 icon: <Icon name="file"/>,
-                render: ({active: visible}) => <ProjectFiles i18n={i18n} workbench={workbench} models={models} shortcuts={shortcuts} active={visible}/>,
+                render: ({active: visible}) => <ProjectFiles i18n={i18n} workbench={workbench} models={models} shortcuts={shortcuts} active={visible}
+                  onReference={async (sessionId, path) => {
+                    const workspace = documents.getWorkspace(sessionId);
+                    const text = await workspace?.readSearchText(path);
+                    if (text == null) throw new Error("章节读取失败。");
+                    await context.get(agentWorkbenchKey).addReference({projectSessionId: sessionId, sourceId: path, title: path, text});
+                  }}/>,
             })));
             removers.push(context.track(ui.addWrapper({
                 id: "project-management.dialogs", order: 50,

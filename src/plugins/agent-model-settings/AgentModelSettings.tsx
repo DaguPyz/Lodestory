@@ -60,7 +60,9 @@ function ConnectionFields({connection, editor, t, saving}: ProviderProps & {savi
   const savedKey = editor.hasStoredKey(connection);
   useEffect(() => { provider.current?.focus(); }, []);
   const keyPrompt = savedKey && !connection.editKey ? t("已配置")
-    : connection.provider === "custom" ? t("输入 API Key（可选）") : "输入 " + providerPresets[connection.provider].name + " API Key";
+    : connection.provider === "custom" ? t("输入 API Key（可选）")
+      : t("输入 {provider} API Key", {values: {provider: providerPresets[connection.provider].name}});
+  const qwen = connection.provider === "qwen";
   return <div className="agent-model-settings-fields">
     <div className="agent-model-settings-field">
       <span id={id + "-provider"}>{t("厂商类型")}</span>
@@ -83,9 +85,18 @@ function ConnectionFields({connection, editor, t, saving}: ProviderProps & {savi
           : modelProtocols[connection.protocol]}</span>
       </div>
       <TextField id={id + "-url"} type="url" value={connection.baseUrl} autoComplete="off" spellCheck={false}
-        aria-describedby={id + "-protocol"} placeholder={t("填写模型服务的 API 基础地址")}
-        readOnly={connection.provider !== "custom"} disabled={saving}
+        aria-describedby={id + "-protocol" + (qwen ? " " + id + "-url-hint" : "")} placeholder={t("填写模型服务的 API 基础地址")}
+        readOnly={connection.provider !== "custom" && !qwen} disabled={saving}
         onChange={event => editor.setField("baseUrl", event.target.value)}/>
+      {qwen && <div className="agent-model-settings-label">
+        <span id={id + "-url-hint"} className="agent-model-settings-note">
+          {t("默认使用北京地域。可粘贴百炼业务空间的 OpenAI 兼容地址，API Key 需与地域一致。")}
+        </span>
+        {connection.baseUrl !== providerPresets.qwen.baseUrl &&
+          <Button variant="ghost" disabled={saving} onClick={() => editor.setField("baseUrl", providerPresets.qwen.baseUrl)}>
+            {t("恢复默认地址")}
+          </Button>}
+      </div>}
     </div>
     <div className="agent-model-settings-field agent-model-settings-full">
       <div className="agent-model-settings-label">
@@ -105,8 +116,8 @@ function ConnectionFields({connection, editor, t, saving}: ProviderProps & {savi
   </div>;
 }
 
-function ModelChooser({connection, editor, t, modelIds, onClose}: ProviderProps & {
-  modelIds: readonly string[]; onClose: () => void;
+function ModelChooser({connection, editor, t, modelIds, preset, onClose}: ProviderProps & {
+  modelIds: readonly string[]; preset: boolean; onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
@@ -119,6 +130,7 @@ function ModelChooser({connection, editor, t, modelIds, onClose}: ProviderProps 
     if (editor.addCatalogModels(selected)) onClose();
   }}>
     {choices.length > 0 ? <>
+      {preset && <p className="agent-model-settings-note">{t("常用型号仅供选择，实际可用性取决于你的 API Key。")}</p>}
       <SearchField label={t("搜索型号")} value={query} onChange={event => setQuery(event.target.value)} autoFocus/>
       {visible.length > 0 ? <ul className="agent-model-settings-catalog-options" aria-label={t("可选型号")}>
         {visible.map(id => <li key={id}>
@@ -133,7 +145,7 @@ function ModelChooser({connection, editor, t, modelIds, onClose}: ProviderProps 
         </li>)}
       </ul> : <p className="agent-model-settings-note" role="status">{t("没有匹配的型号。")}</p>}
     </> : <p className="agent-model-settings-note" role="status">
-      {t(modelIds.length ? "返回的型号都已添加。" : "厂商没有返回型号，可手动添加。")}
+      {t(preset ? "常用型号都已添加。" : modelIds.length ? "返回的型号都已添加。" : "厂商没有返回型号，可手动添加。")}
     </p>}
     <div className="agent-model-settings-catalog-actions">
       <Button variant="ghost" onClick={onClose}>{t("取消")}</Button>
@@ -152,12 +164,15 @@ function ModelList({connection, editor, t, state, onRemove}: ProviderProps & {
   const [modelId, setModelId] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
+  const presetButton = useRef<HTMLButtonElement>(null);
   const fetchButton = useRef<HTMLButtonElement>(null);
   const {defaultModel, saving, testingModelId, testResults, catalog} = state;
   const loading = catalog?.status === "loading";
+  const hasPresets = connection.provider !== "custom" && providerPresets[connection.provider].modelIds.length > 0;
+  const showingPresets = catalog?.status === "ready" && catalog.source === "preset";
   useEffect(() => { if (adding) input.current?.focus(); }, [adding]);
   const closeAdd = () => { setAdding(false); addButton.current?.focus(); };
-  const closeCatalog = () => { editor.dismissCatalog(); fetchButton.current?.focus(); };
+  const closeCatalog = () => { editor.dismissCatalog(); (showingPresets ? presetButton : fetchButton).current?.focus(); };
   const add = (event: FormEvent) => {
     event.preventDefault();
     if (editor.addModel(modelId)) closeAdd(); else input.current?.focus();
@@ -166,8 +181,15 @@ function ModelList({connection, editor, t, state, onRemove}: ProviderProps & {
     <div className="agent-model-settings-models-heading" data-ui-density="compact">
       <h4 id={id + "-title"}>{t("模型型号")}</h4>
       <div className="agent-model-settings-model-actions">
+        {hasPresets && <Button ref={presetButton} variant="ghost" disabled={saving} aria-expanded={showingPresets}
+          aria-controls={id + "-catalog"} onClick={() => {
+            setAdding(false);
+            if (showingPresets) closeCatalog(); else editor.showPresetModels();
+          }}>
+          <Icon name="layers" size="small"/>{t("常用型号")}
+        </Button>}
         <IconButton ref={fetchButton} label={t(loading ? "获取中…" : "从厂商获取")}
-          disabled={saving || loading || !editor.available} aria-busy={loading || undefined} aria-expanded={catalog !== null}
+          disabled={saving || loading || !editor.available} aria-busy={loading || undefined} aria-expanded={catalog !== null && !showingPresets}
           aria-controls={id + "-catalog"} onClick={() => {setAdding(false); void editor.fetchModels();}}>
           <Icon name="download" size="small"/>
         </IconButton>
@@ -182,7 +204,8 @@ function ModelList({connection, editor, t, state, onRemove}: ProviderProps & {
       </div>
     </div>
     {connection.models.length === 0 && catalog === null && !adding && <p className="agent-model-settings-note agent-model-settings-models-empty">
-      {t(editor.available ? "从厂商获取可选型号，或手动填写模型 ID。" : "填写服务端提供的模型 ID。")}
+      {t(hasPresets ? "选择常用型号、从厂商获取或手动填写模型 ID。"
+        : editor.available ? "从厂商获取可选型号，或手动填写模型 ID。" : "填写服务端提供的模型 ID。")}
     </p>}
     <div id={id + "-catalog"} hidden={catalog === null}>
       {loading && <div className="agent-model-settings-catalog agent-model-settings-catalog-actions">
@@ -192,8 +215,8 @@ function ModelList({connection, editor, t, state, onRemove}: ProviderProps & {
       {catalog?.status === "error" && <div className="agent-model-settings-catalog">
         <Feedback notice={catalog.notice} t={t}/>
       </div>}
-      {catalog?.status === "ready" && <ModelChooser connection={connection} editor={editor} t={t}
-        modelIds={catalog.modelIds} onClose={closeCatalog}/>}
+      {catalog?.status === "ready" && <ModelChooser key={catalog.source} connection={connection} editor={editor} t={t}
+        modelIds={catalog.modelIds} preset={showingPresets} onClose={closeCatalog}/>}
     </div>
     {connection.models.length > 0 && <ul className="agent-model-settings-model-rows">
       {connection.models.map(model => {
@@ -249,13 +272,10 @@ function ModelList({connection, editor, t, state, onRemove}: ProviderProps & {
   </section>;
 }
 
-const providerBrands = new Map([
-  ["api.openai.com", "openai"],
-  ["api.deepseek.com", "deepseek"],
-]);
+const providerBrands = new Map(Object.entries(providerPresets).map(([brand, preset]) => [new URL(preset.baseUrl).hostname, brand]));
 
 function providerBrand(connection: ConnectionDraft) {
-  if (connection.provider === "openai") return "openai";
+  if (connection.provider !== "custom") return connection.provider;
   const baseUrl = normalizeBaseUrl(connection.baseUrl);
   return baseUrl ? providerBrands.get(new URL(baseUrl).hostname) : undefined;
 }
@@ -310,7 +330,7 @@ function Provider({connection, editor, t, state}: ProviderProps & {state: Editor
         <div id={id + "-config"} hidden={!configuring}>
           {configuring && <ConnectionFields connection={connection} editor={editor} t={t} saving={state.saving}/>}
         </div>
-        <ModelList connection={connection} editor={editor} t={t} state={state} onRemove={setRemoving}/>
+        <ModelList key={connection.provider} connection={connection} editor={editor} t={t} state={state} onRemove={setRemoving}/>
         <Dialog open={removing !== null} onOpenChange={open => { if (!open) setRemoving(null); }}
           title={deleteTitle} size="narrow" initialFocus={cancel}
           moveLabel={t("移动弹框：{title}", {values: {title: deleteTitle}})}

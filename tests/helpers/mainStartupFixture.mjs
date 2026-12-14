@@ -383,6 +383,7 @@ export function createMainFixture({ tauri = true, nativeSetGate = null, nativeSe
       },
       document,
       window,
+      URL,
       BroadcastChannel: Channel,
       AbortController, AbortSignal,
       setTimeout,

@@ -62,13 +62,28 @@ export const aiModelKey = createServiceKey<AiModelService>("app/ai-model");
 的适配器、[请求地址、鉴权信息和模型 ID](https://docs.rs/genai/latest/genai/struct.ServiceTarget.html)，避免根据模型名称猜测厂商。业务插件不接触
 API Key、厂商报文或 `genai` 类型。
 
-「测试连接」使用当前编辑中的配置，走与正式生成相同的请求路径。测试成功也不会改变已保存的配置。「从厂商获取」按厂商支持的方式获取型号，未提供列表接口时保留手动添加。
+「测试连接」使用当前编辑中的配置，走与正式生成相同的请求路径。测试成功也不会改变已保存的配置。
+
+### 内置厂商和型号
+
+[厂商预设](../../packages/sdk/src/agent-models.ts)统一提供名称、地址、协议和常用型号。OpenAI 使用 Responses，Claude 使用 Messages，Gemini 使用 GenerateContent。DeepSeek 和下表五家厂商共用 Chat Completions。
+
+| 厂商 | 默认 API 基础地址 | 型号示例 |
+|---|---|---|
+| [小米 MiMo](https://mimo.mi.com/docs/zh-CN/quick-start/summary/first-api-call) | `https://api.xiaomimimo.com/v1` | `mimo-v2.6-pro` |
+| [MiniMax](https://platform.minimax.cn/docs/api-reference/text-openai-api) | `https://api.minimax.cn/v1` | `MiniMax-M4` |
+| [智谱 GLM](https://docs.bigmodel.cn/cn/guide/develop/openai/introduction) | `https://open.bigmodel.cn/api/paas/v4` | `glm-5.4` |
+| [月之暗面 Kimi](https://platform.kimi.com/docs/api/chat) | `https://api.moonshot.cn/v1` | `kimi-k3.1-pro` |
+| [阿里千问 Qwen](https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope) | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` |
+
+选择这五家厂商后，可通过「常用型号」离线勾选，也可以通过「从厂商获取」查询当前接口的 `/models`。常用型号不代表账号已开通权限。厂商未提供列表、返回为空或型号刚上线时，可直接手动输入模型 ID。[MiMo 的列表](https://mimo.mi.com/docs/zh-CN/api/model/list-models-get)包含语音合成和识别型号，文本模型选择器会过滤这些型号。
+
+Qwen 默认使用北京地域，也可以粘贴[百炼业务空间专属地址](https://help.aliyun.com/zh/model-studio/base-url)，例如 `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`。
+选择与密钥相同的地域，更换地址后重新填写密钥。已有连接的地址和凭据在保存更改后才会更新。
 
 ## 插件分工
 
-目前 [Agent 核心插件](../../src/plugins/agent-core/agentCorePlugin.ts)
-提供凭据管理、获取型号和测试连接，[后端连接测试](../../src-tauri/src/agent_model_access.rs#L420) 只支持
-Responses。以下是采用 `genai` 后的职责调整。
+[统一请求插件](../../src/plugins/ai-model-request/aiModelRequestPlugin.ts)与 [Agent 核心插件](../../src/plugins/agent-core/agentCorePlugin.ts)共用 [Rust 模型客户端](../../src-tauri/src/agent_model_access/client.rs)。
 
 | 插件                            | 职责                                                                                                                                                      |
 |-------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -96,7 +111,7 @@ ID、默认选择和凭据引用。旧连接继续使用已保存的 `responses`
 
 ## 验收
 
-1. 用同一段章节润色代码分别调用 OpenAI、DeepSeek、Claude 和 Gemini，验证普通生成、流式输出和取消。切换默认模型后，已发出的请求保持原选择，新请求使用新选择。
+1. 用同一段章节润色代码分别调用九家内置厂商，验证普通生成、流式输出和取消。切换默认模型后，已发出的请求保持原选择，新请求使用新选择。检查 `qwen4-max` 等型号的 ID 是否完整传给厂商。
 2. 配置两个模型 ID 相同、地址和密钥不同的连接，指定其中一个，确认请求只发往所选连接。删除指定型号后再次请求，应返回错误。
 3. 用支持工具调用的模型完成一次「查询人物 ➔ 回传结果 ➔ 继续生成」，核对工具调用 ID 和续聊所需的厂商数据。模型不支持所需能力时明确报错。Codex
    与 `genai` 的这条调用链仍需实际联调验证。

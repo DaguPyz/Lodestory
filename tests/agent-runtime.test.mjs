@@ -113,6 +113,22 @@ function runtime() {
   return {calls, services, config, transport, tools: tools.service, activate};
 }
 
+test("MiMo discovery excludes speech-only IDs without restricting other compatible endpoints", async () => {
+  const {calls, services, transport} = runtime();
+  const access = services.get("app/agent-model-access");
+  const all = ["mimo-v2.6-pro", "mimo-v2.5-tts", "mimo-v2.5-tts-voiceclone", "mimo-v2.5-asr", "mimo-future"];
+  for (const [baseUrl, expected] of [
+    ["https://api.xiaomimimo.com/v1", ["mimo-v2.6-pro", "mimo-future"]],
+    ["https://gateway.test/v1", all],
+  ]) {
+    const result = access.listModels({protocol: "chat-completions", baseUrl, credentialRef: null}, new AbortController().signal);
+    assert.equal(calls.at(-1).command, "start_agent_model_list");
+    calls.at(-1).result.onmessage(all);
+    assert.deepEqual(await result, expected);
+  }
+  await transport.deactivate();
+});
+
 test("generation pins the connection, isolates cancellations and never falls back after model deletion", async () => {
   const {calls, services, config, transport} = runtime();
   const api = services.get("app/ai-model");

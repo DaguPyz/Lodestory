@@ -1,4 +1,4 @@
-import {modelProtocols, normalizeBaseUrl, providerPresets} from "@lodestory/sdk/agent-models";
+import {isAgentModelProvider, isProviderBaseUrl, modelProtocols, providerPresets} from "@lodestory/sdk/agent-models";
 import type {
   AgentModel, AgentModelConnection, AgentModelSelection, AgentModelSettings,
 } from "@lodestory/sdk/agent-models";
@@ -22,10 +22,8 @@ function isConnection(value: unknown): value is AgentModelConnection {
   return hasFields(value, ["id", "name", "provider", "baseUrl", "protocol", "credentialRef", "models"])
     && isNonEmptyText(value.id) && isNonEmptyText(value.name) && isNonEmptyText(value.baseUrl)
     && isNonEmptyText(value.protocol) && Object.prototype.hasOwnProperty.call(modelProtocols, value.protocol)
-    && (isNonEmptyText(value.provider) && Object.prototype.hasOwnProperty.call(providerPresets, value.provider)
-      && providerPresets[value.provider as keyof typeof providerPresets].baseUrl === value.baseUrl
-      && providerPresets[value.provider as keyof typeof providerPresets].protocol === value.protocol
-      || value.provider === "custom" && normalizeBaseUrl(value.baseUrl) === value.baseUrl)
+    && isAgentModelProvider(value.provider) && isProviderBaseUrl(value.provider, value.baseUrl)
+    && (value.provider === "custom" || providerPresets[value.provider].protocol === value.protocol)
     && (value.credentialRef === null || isNonEmptyText(value.credentialRef))
     && Array.isArray(value.models) && value.models.every(isModel)
     && new Set(value.models.map(model => model.id)).size === value.models.length

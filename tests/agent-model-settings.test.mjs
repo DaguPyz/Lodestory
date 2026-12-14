@@ -276,3 +276,131 @@ test("model provider presets and edited protocols only take effect after saving"
   }
   await editor.dispose();
 });
+
+test("built-in Chat Completions providers select local suggestions without a key and reopen with the saved target", async () => {
+  const {editor, access, config, credentials, requests, createModelSettingsEditor, agentModelSettingsConfig} = createEditorFixture();
+  const providers = [
+    ["mimo", "MiMo", "https://api.xiaomimimo.com/v1", "mimo-v2.6-pro"],
+    ["minimax", "MiniMax", "https://api.minimax.cn/v1", "MiniMax-M4"],
+    ["glm", "GLM", "https://open.bigmodel.cn/api/paas/v4", "glm-5.4"],
+    ["kimi", "Kimi", "https://api.moonshot.cn/v1", "kimi-k3.1-pro"],
+    ["qwen", "Qwen", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus"],
+  ];
+  let fetches = 0;
+  access.listModels = async () => { fetches++; return ["future-model"]; };
+  for (const [provider, name, baseUrl, modelId] of providers) {
+    editor.addConnection();
+    editor.setProvider(provider);
+    editor.showPresetModels();
+    const {catalog} = editor.getSnapshot();
+    assert.equal(catalog.source, "preset");
+    assert.ok(catalog.modelIds.includes(modelId));
+    assert.ok(catalog.modelIds.length >= 2);
+    assert.equal(new Set(catalog.modelIds).size, catalog.modelIds.length);
+    assert.equal(editor.addCatalogModels([modelId, modelId, "unknown"]), true);
+    editor.showPresetModels();
+    assert.equal(editor.addCatalogModels([modelId]), false);
+    editor.dismissCatalog();
+    assert.equal(editor.addModel("new-model"), true);
+    const draft = editor.getSnapshot().connections.at(-1);
+    assert.deepEqual([draft.name, draft.protocol, draft.baseUrl], [name, "chat-completions", baseUrl]);
+    assert.deepEqual(draft.models.map(m => m.modelId), [modelId, "new-model"]);
+    editor.setField("apiKey", provider + "-key");
+    editor.setDefault(draft.models[0].id);
+  }
+  assert.equal(fetches, 0);
+  assert.equal(config.getSnapshot().connections.length, 0);
+  await editor.save();
+  const saved = config.getSnapshot();
+  assert.equal(saved.connections.length, providers.length);
+  const reopened = createModelSettingsEditor(config, access);
+  assert.equal(reopened.getSnapshot().selectedId, saved.connections.at(-1).id);
+  for (const [index, item] of saved.connections.entries()) {
+    const [provider, , baseUrl, modelId] = providers[index];
+    assert.equal(item.provider, provider);
+    assert.deepEqual(credentials.get(item.credentialRef), {baseUrl, apiKey: provider + "-key"});
+    reopened.select(item.id);
+    await reopened.test(item.models[0].id);
+    assert.deepEqual(requests.at(-1).input, {protocol: "chat-completions", baseUrl, modelId,
+      credentialRef: item.credentialRef, apiKey: undefined});
+    await reopened.fetchModels();
+    assert.equal(reopened.getSnapshot().catalog.source, "remote");
+    assert.equal(reopened.addCatalogModels(["future-model"]), true);
+    for (const change of [{protocol: "responses"}, {baseUrl: "https://unrelated.test/v1"}]) {
+      assert.equal(agentModelSettingsConfig.validate({...saved, defaultModel: null, connections: [{...item, ...change}]}), false);
+    }
+  }
+  assert.equal(fetches, providers.length);
+});
+
+test("switching from a pending remote list to suggestions cancels the request and isolates provider choices", async () => {
+  const {editor, access} = createEditorFixture();
+  const pending = deferred();
+  let signal;
+  access.listModels = (_, current) => { signal = current; return pending.promise; };
+  editor.addConnection();
+  editor.setProvider("kimi");
+  editor.setField("apiKey", "draft-key");
+  const request = editor.fetchModels();
+  editor.showPresetModels();
+  assert.ok(signal.aborted);
+  pending.resolve(["late-model"]);
+  await request;
+  assert.equal(editor.getSnapshot().catalog.source, "preset");
+  editor.setProvider("glm");
+  assert.equal(editor.getSnapshot().catalog, null);
+  editor.showPresetModels();
+  assert.equal(editor.addCatalogModels(["kimi-k3", "late-model"]), false);
+  assert.equal(editor.addCatalogModels(["glm-5.4"]), true);
+  assert.equal(editor.getSnapshot().connections[0].apiKey, "");
+});
+
+test("Qwen workspace URLs are checked before discovery, test and save, and cannot reuse a different endpoint’s key", async () => {
+  const {editor, access, config, credentials, requests, addConnection, agentModelSettingsConfig} = createEditorFixture();
+  const draft = addConnection("阿里云", "https://proxy.test/v1", "custom-key", "qwen4-max");
+  const id = draft.models[0].id;
+  editor.setProvider("qwen");
+  editor.setField("apiKey", "beijing-key");
+  await editor.save();
+  const saved = config.getSnapshot();
+  const original = saved.connections[0];
+  const workspace = "https://llm-test.cn-beijing.maas.aliyuncs.com/compatible-mode/v1";
+  editor.setProvider("custom");
+  assert.equal(editor.getSnapshot().connections[0].baseUrl, "");
+  editor.setField("baseUrl", "https://proxy.test/v1");
+  editor.setProvider("qwen");
+  assert.ok(editor.hasStoredKey(editor.getSnapshot().connections[0]));
+  const fetches = [];
+  access.listModels = async input => { fetches.push(input); return []; };
+  for (const baseUrl of [workspace.replace("https:", "http:"), workspace.replace(".com/", ".com.invalid/"),
+    workspace.replace("cn-beijing", "invalid"), workspace + "/chat/completions", workspace + "?key=1"]) {
+    editor.setField("baseUrl", baseUrl);
+    editor.setField("apiKey", "test-key");
+    await editor.test(id);
+    await editor.fetchModels();
+    await editor.save();
+    assert.equal(editor.getSnapshot().notice.tone, "error");
+    assert.equal(config.getSnapshot(), saved);
+    assert.equal(agentModelSettingsConfig.validate({...saved, connections: [{...original, baseUrl}]}), false);
+  }
+  assert.equal(fetches.length + requests.length, 0);
+  editor.setField("baseUrl", workspace + "/");
+  assert.equal(editor.getSnapshot().connections[0].apiKey, "");
+  assert.equal(editor.hasStoredKey(editor.getSnapshot().connections[0]), false);
+  await editor.test(id);
+  assert.equal(requests.length, 0);
+  editor.setField("apiKey", "workspace-key");
+  await editor.fetchModels();
+  await editor.test(id);
+  assert.deepEqual(fetches[0], {protocol: "chat-completions", baseUrl: workspace, apiKey: "workspace-key", credentialRef: null});
+  assert.deepEqual(requests[0].input, {...fetches[0], modelId: "qwen4-max"});
+  editor.setProvider("custom");
+  assert.equal(editor.getSnapshot().connections[0].baseUrl, "https://proxy.test/v1");
+  editor.setProvider("qwen");
+  editor.setField("baseUrl", workspace);
+  editor.setField("apiKey", "workspace-key");
+  await editor.save();
+  assert.equal(credentials.has(original.credentialRef), false);
+  assert.equal(config.getSnapshot().connections[0].baseUrl, workspace);
+  assert.equal(editor.hasStoredKey(editor.getSnapshot().connections[0]), true);
+});

@@ -2,7 +2,7 @@ use super::*;
 use futures_util::StreamExt;
 use genai::{
     adapter::AdapterKind,
-    chat::{ChatOptions, ChatRequest, ChatStreamEvent, StopReason, StreamEnd},
+    chat::{ChatOptions, ChatRequest, ChatStreamEvent, ReasoningEffort, StopReason, StreamEnd},
     resolver::{AuthData, Endpoint},
     Client, ModelIden, ServiceTarget,
 };
@@ -98,8 +98,16 @@ impl Model {
             .read_timeout(Duration::from_secs(90))
             .build()
             .map_err(request_error)?;
-        let client = Client::builder()
-            .with_reqwest(http)
+        let mut builder = Client::builder().with_reqwest(http);
+        if kind == AdapterKind::OpenAI && model_id.starts_with("qwen") && model_id.ends_with("-max")
+        {
+            // genai 0.7.7 otherwise sends "qwen4" with reasoning_effort="max".
+            // An explicit budget skips suffix parsing and emits no effort field on Chat Completions.
+            builder = builder.with_chat_options(
+                ChatOptions::default().with_reasoning_effort(ReasoningEffort::Budget(0)),
+            );
+        }
+        let client = builder
             .build()
             .map_err(|_| ModelAccessError::ProviderError)?;
         Ok(Self {

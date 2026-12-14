@@ -15,16 +15,21 @@ fn fixture(protocol: &str) -> (&'static str, Value, String) {
             let stream = frame(json!({"type":"response.output_text.delta","delta":"春"}))
                 + &frame(json!({"type":"response.output_text.delta","delta":"风"}))
                 + &frame(json!({"type":"response.completed","response":reply}));
-            ("/v1/responses", reply, stream)
+            ("/responses", reply, stream)
         }
         "chat-completions" => {
-            let reply = json!({"model":"shared","id":"c1","choices":[{"index":0,"message":{"role":"assistant","content":"春风"},"finish_reason":"stop"}]});
-            let stream = frame(json!({"choices":[{"index":0,"delta":{"content":"春"}}]}))
+            let reply = json!({"model":"shared","id":"c1","choices":[{"index":0,"message":{"role":"assistant","reasoning_content":"private","content":"春风"},"finish_reason":"stop"}]});
+            let stream = frame(
+                json!({"choices":[{"index":0,"delta":{"reasoning_content":"private"}}]}),
+            ) + &frame(json!({"choices":[{"index":0,"delta":{"content":"春"}}]}))
                 + &frame(
                     json!({"choices":[{"index":0,"delta":{"content":"风"},"finish_reason":"stop"}]}),
                 )
+                + &frame(
+                    json!({"choices":[],"usage":{"prompt_tokens":8,"completion_tokens":2,"total_tokens":10}}),
+                )
                 + "data: [DONE]\n\n";
-            ("/v1/chat/completions", reply, stream)
+            ("/chat/completions", reply, stream)
         }
         "anthropic" => {
             let reply = json!({"id":"a1","type":"message","role":"assistant","model":"shared","stop_reason":"end_turn","content":[{"type":"text","text":"春风"}],"usage":{"input_tokens":1,"output_tokens":2}});
@@ -37,7 +42,7 @@ fn fixture(protocol: &str) -> (&'static str, Value, String) {
                 json!({"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":2}}),
                 json!({"type":"message_stop"}),
             ].iter().map(|v| format!("event: {}\ndata: {v}\n\n",v["type"].as_str().unwrap())).collect();
-            ("/v1/messages", reply, stream)
+            ("/messages", reply, stream)
         }
         "gemini" => {
             let reply = json!({"modelVersion":"shared","candidates":[{"index":0,"content":{"role":"model","parts":[{"text":"春风"}]},"finishReason":"STOP"}]});
@@ -46,7 +51,7 @@ fn fixture(protocol: &str) -> (&'static str, Value, String) {
             ) + &frame(
                 json!({"candidates":[{"index":0,"content":{"role":"model","parts":[{"text":"风"}]},"finishReason":"STOP"}]}),
             );
-            ("/v1/models/shared:", reply, stream)
+            ("/models/shared:", reply, stream)
         }
         _ => unreachable!(),
     }
@@ -72,21 +77,30 @@ fn read_request(listener: &TcpListener) -> (std::net::TcpStream, String, String)
     (socket, headers, body)
 }
 
-async fn check_protocol(protocol: &'static str) {
+async fn check_protocol(protocol: &'static str, base_path: &'static str, model_id: &'static str) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let base_url = format!("http://{}{base_path}", listener.local_addr().unwrap());
     let server = thread::spawn(move || {
         let (path, reply, stream) = fixture(protocol);
-        for index in 0..3 {
+        for index in 0..4 {
             let (mut socket, headers, body) = read_request(&listener);
             assert!(
-                headers.starts_with(&format!("POST {path}")),
+                headers.starts_with(&format!("POST {base_path}{path}")),
                 "{protocol}: {headers}"
             );
             assert!(headers.contains("test-secret"));
             assert!(body.contains("润色"));
             assert!(!body.contains("test-secret"));
-            let (mime, data) = if index == 0 {
+            if protocol == "chat-completions" {
+                assert!(headers
+                    .to_lowercase()
+                    .contains("authorization: bearer test-secret"));
+                let payload: Value = serde_json::from_str(&body).unwrap();
+                assert_eq!(payload["model"], model_id);
+                assert!(payload.get("reasoning_effort").is_none());
+                assert_eq!(payload["stream"], index >= 2);
+            }
+            let (mime, data) = if index < 2 {
                 ("application/json", reply.to_string())
             } else {
                 ("text/event-stream", stream.clone())
@@ -101,11 +115,16 @@ async fn check_protocol(protocol: &'static str) {
             api_key: Some("test-secret".into()),
             credential_ref: None,
         },
-        model_id: "shared".into(),
+        model_id: model_id.into(),
     })
     .await
     .map_err(TauriCommandError::from)
     .unwrap();
+    model
+        .complete("润色", true)
+        .await
+        .map_err(TauriCommandError::from)
+        .unwrap();
     let answer = model
         .complete("润色", false)
         .await
@@ -134,23 +153,46 @@ async fn check_protocol(protocol: &'static str) {
 
 #[tokio::test]
 async fn responses() {
-    check_protocol("responses").await;
+    check_protocol("responses", "/v1", "shared").await;
 }
 #[tokio::test]
 async fn chat_completions() {
-    check_protocol("chat-completions").await;
+    check_protocol("chat-completions", "/v1", "shared").await;
 }
 #[tokio::test]
 async fn anthropic() {
-    check_protocol("anthropic").await;
+    check_protocol("anthropic", "/v1", "shared").await;
 }
 #[tokio::test]
 async fn gemini() {
-    check_protocol("gemini").await;
+    check_protocol("gemini", "/v1", "shared").await;
+}
+
+const CHAT_PRESETS: &[(&str, &str)] = &[
+    ("/v1", "mimo-v2.6-pro"),
+    ("/v1", "MiniMax-M4"),
+    ("/api/paas/v4", "glm-5.4"),
+    ("/v1", "kimi-k3.1-pro"),
+    ("/compatible-mode/v1", "qwen-plus"),
+    ("/compatible-mode/v1", "qwen4-max"),
+];
+
+#[tokio::test]
+async fn preset_chat_models_keep_paths_and_ids_for_test_generation_stream_and_cancel() {
+    for &(path, id) in CHAT_PRESETS {
+        check_protocol("chat-completions", path, id).await;
+    }
 }
 
 #[tokio::test]
 async fn chat_tool_stream_preserves_provider_continuation_but_never_displays_it() {
+    check_tool_stream("/v1", "deepseek-chat").await;
+    for &(path, id) in CHAT_PRESETS {
+        check_tool_stream(path, id).await;
+    }
+}
+
+async fn check_tool_stream(base_path: &'static str, model_id: &'static str) {
     use genai::chat::ToolCall;
     use lodestory_agent_core::{run_turn, Event, Host};
     struct ToolHost(Mutex<Vec<Value>>);
@@ -166,7 +208,7 @@ async fn chat_tool_stream_preserves_provider_continuation_but_never_displays_it(
         }
     }
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let base_url = format!("http://{}{base_path}", listener.local_addr().unwrap());
     let server = thread::spawn(move || {
         let first = [
             json!({"choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"provider-only"}}]}),
@@ -175,8 +217,12 @@ async fn chat_tool_stream_preserves_provider_continuation_but_never_displays_it(
         ].iter().map(|v|format!("data: {v}\n\n")).collect::<String>()+"data: [DONE]\n\n";
         let mut requests = Vec::new();
         for data in [first, fixture("chat-completions").2] {
-            let (mut socket, _, body) = read_request(&listener);
-            requests.push(serde_json::from_str::<Value>(&body).unwrap());
+            let (mut socket, headers, body) = read_request(&listener);
+            assert!(headers.starts_with(&format!("POST {base_path}/chat/completions ")));
+            let payload: Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(payload["model"], model_id);
+            assert!(payload.get("reasoning_effort").is_none());
+            requests.push(payload);
             write!(socket,"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{data}",data.len()).unwrap();
         }
         requests
@@ -188,7 +234,7 @@ async fn chat_tool_stream_preserves_provider_continuation_but_never_displays_it(
             api_key: Some("test-secret".into()),
             credential_ref: None,
         },
-        model_id: "deepseek-chat".into(),
+        model_id: model_id.into(),
     })
     .await
     .map_err(TauriCommandError::from)

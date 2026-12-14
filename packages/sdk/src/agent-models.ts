@@ -1,6 +1,6 @@
 import {createServiceKey} from "./ServiceKey.js";
 
-export type AgentModelProvider = "openai" | "deepseek" | "anthropic" | "gemini" | "custom";
+export type AgentModelProvider = keyof typeof providerPresets | "custom";
 export type AgentModelProtocol = "responses" | "chat-completions" | "anthropic" | "gemini";
 
 export type AgentModel = Readonly<{id: string; modelId: string; contextWindow?: number}>;
@@ -84,12 +84,45 @@ export interface AiModelService {
 }
 export const aiModelKey = createServiceKey<AiModelService>("app/ai-model");
 
+/** Suggested IDs are optional shortcuts, never a list of allowed models or account entitlements. */
 export const providerPresets = {
-  openai: {name: "OpenAI", protocol: "responses", baseUrl: "https://api.openai.com/v1"},
-  deepseek: {name: "DeepSeek", protocol: "chat-completions", baseUrl: "https://api.deepseek.com/v1"},
-  anthropic: {name: "Claude", protocol: "anthropic", baseUrl: "https://api.anthropic.com/v1"},
-  gemini: {name: "Gemini", protocol: "gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta"},
-} as const;
+  openai: {name: "OpenAI", protocol: "responses", baseUrl: "https://api.openai.com/v1", modelIds: []},
+  deepseek: {name: "DeepSeek", protocol: "chat-completions", baseUrl: "https://api.deepseek.com/v1", modelIds: []},
+  anthropic: {name: "Claude", protocol: "anthropic", baseUrl: "https://api.anthropic.com/v1", modelIds: []},
+  gemini: {name: "Gemini", protocol: "gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta", modelIds: []},
+  mimo: {
+    name: "MiMo", protocol: "chat-completions", baseUrl: "https://api.xiaomimimo.com/v1",
+    modelIds: ["mimo-v2.6-pro", "mimo-v2.6-flash", "mimo-v2.6-pro-ultraspeed"],
+  },
+  minimax: {
+    name: "MiniMax", protocol: "chat-completions", baseUrl: "https://api.minimax.cn/v1",
+    modelIds: ["MiniMax-M4", "MiniMax-M4-Highspeed", "MiniMax-M3.1-Flash", "MiniMax-M3"],
+  },
+  glm: {
+    name: "GLM", protocol: "chat-completions", baseUrl: "https://open.bigmodel.cn/api/paas/v4",
+    modelIds: ["glm-5.4", "glm-5.3", "glm-5.3-flash", "glm-5.3-flashx"],
+  },
+  kimi: {
+    name: "Kimi", protocol: "chat-completions", baseUrl: "https://api.moonshot.cn/v1",
+    modelIds: ["kimi-k3.1-pro", "kimi-k3"],
+  },
+  qwen: {
+    name: "Qwen", protocol: "chat-completions", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    modelIds: ["qwen-plus", "qwen4-max", "qwen3.7-plus", "qwen3.8-flash"],
+  },
+} as const satisfies Record<string, {name: string; protocol: AgentModelProtocol; baseUrl: string; modelIds: readonly string[]}>;
+
+export function isAgentModelProvider(value: unknown): value is AgentModelProvider {
+  return value === "custom" || typeof value === "string" && Object.prototype.hasOwnProperty.call(providerPresets, value);
+}
+
+// A workspace URL must stay on a Model Studio host and use the OpenAI-compatible API path.
+const qwenWorkspaceUrl = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:cn-beijing|cn-hongkong|ap-southeast-1|ap-northeast-1|us-east-1|eu-central-1)\.maas\.aliyuncs\.com\/compatible-mode\/v1$/u;
+
+export function isProviderBaseUrl(provider: AgentModelProvider, baseUrl: string): boolean {
+  if (provider === "custom") return normalizeBaseUrl(baseUrl) === baseUrl;
+  return baseUrl === providerPresets[provider].baseUrl || provider === "qwen" && qwenWorkspaceUrl.test(baseUrl);
+}
 
 export const modelProtocols = {
   responses: "Responses API", "chat-completions": "Chat Completions", anthropic: "Messages API", gemini: "GenerateContent",

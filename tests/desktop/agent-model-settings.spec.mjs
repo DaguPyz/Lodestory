@@ -6,6 +6,59 @@ const firstModel = "gpt-6.2-sol";
 const secondModel = "gpt-4.1-mini";
 
 describe("Agent 模型配置", () => {
+  const openModelSettings = async () => {
+    await browser.waitUntil(() => browser.execute(() => !!window.__lodestoryLifecycleTest), {timeout: 30_000});
+    await browser.execute(() => window.__lodestoryLifecycleTest.focusWindow());
+    assert.equal(await browser.execute(() => window.__lodestoryLifecycleTest.openPluginSettings()), true);
+    await (await $(".settings-navigation").$("button=模型")).click();
+    await $("h2=模型配置").waitForDisplayed();
+  };
+  const closeModelSettings = async () => {
+    await (await $(".agent-model-settings-footer")).$("button=关闭").click();
+    await $("h2=模型配置").waitForDisplayed({reverse: true});
+  };
+
+  // Consecutive desktop specs can share the same window.
+  afterEach(async () => {
+    if (await $(".agent-model-settings-footer").isDisplayed()) await closeModelSettings();
+  });
+
+  it("切换厂商时更新本地图标和常用型号，允许在填写密钥前勾选型号", async function () {
+    await openModelSettings();
+    await $("button*=添加厂商").click();
+    const fields = await $(".agent-model-settings-fields");
+    const provider = await fields.$("button.ui-select-trigger");
+    const url = await fields.$("input[type=url]");
+    for (const [name, brand, model] of [
+      ["Claude", "anthropic"], ["Gemini", "gemini"], ["MiMo", "mimo", "mimo-v2.6-pro"],
+      ["MiniMax", "minimax", "MiniMax-M4"], ["GLM", "glm", "glm-5.4"], ["Kimi", "kimi", "kimi-k3.1-pro"],
+      ["Qwen", "qwen", "qwen-plus"],
+    ]) {
+      await provider.click();
+      await $('//*[@role="option" and normalize-space(.)="' + name + '"]').click();
+      assert.equal(await browser.execute(async () => {
+        const logo = document.querySelector(".agent-model-settings-provider[data-expanded] .agent-model-settings-provider-logo");
+        const image = new Image();
+        image.src = getComputedStyle(logo).backgroundImage.slice(4, -1).replace(/^["']|["']$/gu, "");
+        await image.decode();
+        return image.naturalWidth > 0 && logo.dataset.brand;
+      }), brand);
+      if (!model) continue;
+      assert.equal(await url.getAttribute("readonly") === null, brand === "qwen");
+      assert.equal(await $("form.agent-model-settings-catalog").isExisting(), false);
+      await $("button*=常用型号").click();
+      const chooser = await $("form.agent-model-settings-catalog");
+      assert.equal(await (await chooser.$("code")).getText(), model);
+    }
+    if (process.env.LODESTORY_PRESETS_SHOT) await browser.saveScreenshot(process.env.LODESTORY_PRESETS_SHOT);
+    await $(".agent-model-settings-catalog input[type=checkbox]").click();
+    await $("button=添加所选型号").click();
+    assert.equal(await $(".agent-model-settings-model-row code").getText(), "qwen-plus");
+    await url.setValue("https://llm-test.cn-beijing.maas.aliyuncs.com/compatible-mode/v1");
+    await $("button=恢复默认地址").click();
+    assert.equal(await url.getValue(), "https://dashscope.aliyuncs.com/compatible-mode/v1");
+  });
+
   it("按厂商获取和保存型号，并在对应型号显示连接测试结果", async function () {
     this.timeout(90_000);
     const requests = [];
@@ -43,13 +96,6 @@ describe("Agent 模型配置", () => {
     const baseUrl = "http://127.0.0.1:" + server.address().port + "/v1";
     let reference;
     try {
-      const openModelSettings = async () => {
-        await browser.waitUntil(() => browser.execute(() => !!window.__lodestoryLifecycleTest), {timeout: 30_000});
-        await browser.execute(() => window.__lodestoryLifecycleTest.focusWindow());
-        assert.equal(await browser.execute(() => window.__lodestoryLifecycleTest.openPluginSettings()), true);
-        await (await $(".settings-navigation").$("button=模型")).click();
-        await $("h2=模型配置").waitForDisplayed();
-      };
       await openModelSettings();
       await $("button*=添加厂商").click();
       const fields = await $(".agent-model-settings-fields");
@@ -165,8 +211,7 @@ describe("Agent 模型配置", () => {
       assert.equal(saved.defaultModel.modelConfigId, connection.models[0].id);
       assert.equal(JSON.stringify(saved).includes(testKey), false);
 
-      await (await $(".agent-model-settings-footer")).$("button=关闭").click();
-      await $("h2=模型配置").waitForDisplayed({reverse: true});
+      await closeModelSettings();
       await openModelSettings();
       await $("button=配置厂商").click();
       assert.equal(await (await $(".agent-model-settings-fields input[type=password]")).getValue(), "");
@@ -277,8 +322,7 @@ describe("Agent 模型配置", () => {
         await browser.saveScreenshot(process.env.LODESTORY_PROVIDER_LOGO_SHOT);
       }
 
-      await (await $(".agent-model-settings-footer")).$("button=关闭").click();
-      await $("h2=模型配置").waitForDisplayed({reverse: true});
+      await closeModelSettings();
       await openModelSettings();
       const deleteFirst = () => $(`button[aria-label="删除型号 ${firstModel}"]`);
       await deleteFirst().click();

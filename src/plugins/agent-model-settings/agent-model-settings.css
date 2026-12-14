@@ -81,6 +81,20 @@
   background-image: url("./provider-logos/openai-on-dark.png");
 }
 .agent-model-settings-provider-logo[data-brand="deepseek"] { background-image: url("./provider-logos/deepseek.png"); }
+/* Local SVGs from @lobehub/icons-static-svg 1.107.0. See public/licenses/lobe-icons.txt. */
+.agent-model-settings-provider-logo[data-brand="anthropic"] { background-image: url("./provider-logos/claude-color.svg"); }
+.agent-model-settings-provider-logo[data-brand="gemini"] { background-image: url("./provider-logos/gemini-color.svg"); }
+.agent-model-settings-provider-logo[data-brand="mimo"] { background-image: url("./provider-logos/xiaomimimo.svg"); }
+.agent-model-settings-provider-logo[data-brand="minimax"] { background-image: url("./provider-logos/minimax-color.svg"); }
+.agent-model-settings-provider-logo[data-brand="glm"] { background-image: url("./provider-logos/zhipu-color.svg"); }
+.agent-model-settings-provider-logo[data-brand="kimi"] { background-image: url("./provider-logos/kimi-color.svg"); }
+.agent-model-settings-provider-logo[data-brand="qwen"] { background-image: url("./provider-logos/qwen-color.svg"); }
+:root[data-ui-theme="dark"] .agent-model-settings-provider-logo:is([data-brand="mimo"], [data-brand="kimi"]) {
+  filter: invert(1) hue-rotate(180deg);
+}
+:root[data-ui-theme="dark"] .agent-model-settings-provider-logo:is([data-brand="glm"], [data-brand="qwen"]) {
+  filter: brightness(1.6);
+}
 
 .agent-model-settings-provider-label {
   display: flex;

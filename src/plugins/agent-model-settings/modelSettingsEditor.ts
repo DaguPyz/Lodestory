@@ -2,7 +2,7 @@ import {
   AgentModelAccessError, type AgentModelAccess, type AgentModelAccessErrorCode, type AgentModelConnection,
   type AgentModelEndpoint, type AgentModelErrorDetails, type AgentModelProvider, type AgentModelSelection, type AgentModelSettings,
 } from "@lodestory/sdk/agent-models";
-import {normalizeBaseUrl, providerPresets, type AgentModelSettingsService, type AgentModelProtocol} from "@lodestory/sdk/agent-models";
+import {isProviderBaseUrl, normalizeBaseUrl, providerPresets, type AgentModelSettingsService, type AgentModelProtocol} from "@lodestory/sdk/agent-models";
 
 export type ConnectionDraft = Readonly<Omit<AgentModelConnection, "credentialRef"> & {
   apiKey: string;
@@ -11,7 +11,8 @@ export type ConnectionDraft = Readonly<Omit<AgentModelConnection, "credentialRef
 }>;
 
 export type Notice = Readonly<{tone: "info" | "success" | "error"; text: string; modelId?: string; details?: AgentModelErrorDetails}>;
-export type ModelCatalog = Readonly<{status: "loading"} | {status: "ready"; modelIds: readonly string[]} | {status: "error"; notice: Notice}>;
+export type ModelCatalog = Readonly<{status: "loading"} | {status: "ready"; source: "preset" | "remote"; modelIds: readonly string[]}
+  | {status: "error"; notice: Notice}>;
 type EditorSnapshot = Readonly<{
   connections: readonly ConnectionDraft[];
   selectedId: string | null;
@@ -138,7 +139,8 @@ export function createModelSettingsEditor(settings: AgentModelSettingsService, a
     const apiKey = draft.apiKey.trim();
     const credentialRef = referenceFor(draft, saved);
     const text = !name ? "请填写厂商名称。"
-      : !baseUrl ? accessMessages["invalid-address"]
+      : !baseUrl || !isProviderBaseUrl(draft.provider, baseUrl)
+        ? draft.provider === "qwen" ? "请使用百炼公共地址或业务空间专属的 OpenAI 兼容地址。" : accessMessages["invalid-address"]
       : /\s/u.test(apiKey) ? accessMessages["invalid-key"]
       : draft.provider !== "custom" && !apiKey && !credentialRef ? "请填写 " + providerPresets[draft.provider].name + " API Key。" : null;
     if (text !== null || baseUrl === null) {
@@ -218,8 +220,9 @@ export function createModelSettingsEditor(settings: AgentModelSettingsService, a
       const connection = selected();
       if (!connection || disposed || snapshot.saving || connection[field] === value) return;
       if (field === "baseUrl") {
-        if (connection.provider !== "custom") return;
-        edit({...connection, baseUrl: value, customBaseUrl: value, apiKey: "", editKey: false}, clearRequests());
+        if (connection.provider !== "custom" && connection.provider !== "qwen") return;
+        const customBaseUrl = connection.provider === "custom" ? value : connection.customBaseUrl;
+        edit({...connection, baseUrl: value, customBaseUrl, apiKey: "", editKey: false}, clearRequests());
       } else edit({...connection, [field]: value}, field === "apiKey" ? clearRequests() : undefined);
     },
     setProvider(provider: AgentModelProvider) {
@@ -269,6 +272,14 @@ export function createModelSettingsEditor(settings: AgentModelSettingsService, a
       edit({...connection, models}, {defaultModel: isDefault ? null : defaultModel,
         testingModelId: testingModelId === modelConfigId ? null : testingModelId, testResults});
     },
+    showPresetModels() {
+      const draft = selected();
+      if (!draft || draft.provider === "custom" || disposed || snapshot.saving) return;
+      const modelIds = providerPresets[draft.provider].modelIds;
+      if (!modelIds.length) return;
+      cancelCatalog();
+      publish({catalog: {status: "ready", source: "preset", modelIds}, notice: null});
+    },
     async fetchModels() {
       const draft = selected();
       if (!draft || disposed || snapshot.saving || !access.available) return;
@@ -280,7 +291,7 @@ export function createModelSettingsEditor(settings: AgentModelSettingsService, a
       publish({catalog: {status: "loading"}, notice: null});
       try {
         const modelIds = await access.listModels(requestEndpoint(prepared), controller.signal);
-        if (catalogController === controller) publish({catalog: {status: "ready", modelIds}});
+        if (catalogController === controller) publish({catalog: {status: "ready", source: "remote", modelIds}});
       } catch (error) {
         if (catalogController === controller) publish({catalog: {status: "error", notice: catalogErrorNotice(error)}});
       } finally {

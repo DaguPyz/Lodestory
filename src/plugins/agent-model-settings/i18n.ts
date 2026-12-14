@@ -1,4 +1,5 @@
 import type {MessageCatalog} from "@lodestory/sdk/i18n";
+import {providerPresets} from "@lodestory/sdk/agent-models";
 
 export default {
   en: {
@@ -24,15 +25,22 @@ export default {
     "确认删除": "Confirm deletion",
     "API 基础地址": "API endpoint",
     "填写模型服务的 API 基础地址": "Enter the provider’s base URL",
+    "默认使用北京地域。可粘贴百炼业务空间的 OpenAI 兼容地址，API Key 需与地域一致。": "Beijing is the default region. You can paste your Model Studio workspace’s OpenAI-compatible URL. Use an API key from the same region.",
+    "恢复默认地址": "Restore default URL",
+    "请使用百炼公共地址或业务空间专属的 OpenAI 兼容地址。": "Use the public Model Studio URL or an OpenAI-compatible workspace URL.",
     "保存到系统凭据库": "Stored in the system credential store",
     "密钥、型号获取和连接测试需要桌面客户端": "Use the desktop app for API keys, model discovery, and connection tests",
-    "输入 OpenAI API Key": "Enter an OpenAI API key",
+    "输入 {provider} API Key": "Enter your {provider} API key",
     "输入 API Key（可选）": "Enter API key (optional)",
     "已配置": "Configured",
     "更换": "Replace",
     "API Key 已配置": "API key configured",
     "API Key 未配置": "API key not configured",
     "模型型号": "Models",
+    "常用型号": "Common models",
+    "常用型号仅供选择，实际可用性取决于你的 API Key。": "These are suggestions. Access depends on your API key.",
+    "常用型号都已添加。": "All common models have been added.",
+    "选择常用型号、从厂商获取或手动填写模型 ID。": "Choose common models, fetch from the provider, or enter a model ID.",
     "从厂商获取": "Fetch from provider",
     "获取中…": "Fetching…",
     "正在获取型号列表…": "Fetching available models…",
@@ -55,7 +63,7 @@ export default {
     "添加厂商后可配置它旗下的模型型号。": "Add a provider to configure its models.",
     "未命名厂商": "Untitled provider",
     "请填写厂商名称。": "Enter a provider name.",
-    "请填写 OpenAI API Key。": "Enter an OpenAI API key.",
+    ...Object.fromEntries(Object.values(providerPresets).map(({name}) => ["请填写 " + name + " API Key。", "Enter your " + name + " API key."])),
     "请填写模型 ID。": "Enter a model ID.",
     "此厂商已配置该模型 ID。": "That model ID already exists for this provider.",
     "测试通过": "Test passed",

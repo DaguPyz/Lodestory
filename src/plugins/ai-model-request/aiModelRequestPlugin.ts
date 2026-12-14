@@ -1,6 +1,6 @@
 import {configKey} from "@lodestory/sdk/config";
 import {agentModelSettingsConfig} from "./modelSettingsConfig";
-import {agentModelSettingsKey, aiModelKey, resolveAgentModel} from "@lodestory/sdk/agent-models";
+import {agentModelSettingsKey, aiModelKey, providerPresets, resolveAgentModel} from "@lodestory/sdk/agent-models";
 import {Channel, isTauri} from "@tauri-apps/api/core";
 import {tauriInvokeKey, type TauriInvokeService} from "@lodestory/sdk/tauri-invoke";
 import type {Plugin} from "@lodestory/sdk";
@@ -107,8 +107,12 @@ function createDesktopModelAccess(ti: TauriInvokeService, saveSettings: AgentMod
         async listModels(input, signal) {
             if (!available) throw new AgentModelAccessError("unavailable");
             return requestModel(ti, "start_agent_model_list", input, signalFor(signal), outcome => {
-                if (Array.isArray(outcome) && outcome.every(id => typeof id === "string")) return outcome;
-                throw accessError(outcome, "invalid-response");
+                if (!Array.isArray(outcome) || !outcome.every(id => typeof id === "string")) {
+                    throw accessError(outcome, "invalid-response");
+                }
+                // MiMo also lists speech-only models on the same /models endpoint.
+                return input.baseUrl === providerPresets.mimo.baseUrl && input.protocol === providerPresets.mimo.protocol
+                    ? outcome.filter(id => !/^mimo-.*-(?:asr|tts)(?:-|$)/iu.test(id)) : outcome;
             });
         },
         async testConnection(input, signal) {

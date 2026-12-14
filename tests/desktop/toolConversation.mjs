@@ -4,7 +4,7 @@ import {mkdtemp, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
 
-export async function withAgentProject(handle, run) {
+export async function withAgentProject(handle, run, prepare) {
   const parent = await mkdtemp(path.join(tmpdir(), "lodestory-tools-"));
   const server = createServer(async (request, response) => {
     let body = "";
@@ -21,7 +21,12 @@ export async function withAgentProject(handle, run) {
       connections: [{id: "fixture", name: "本机测试", provider: "custom", protocol: "responses", credentialRef: null,
         baseUrl: "http://127.0.0.1:" + port + "/v1", models: [{id: "test", modelId: "local"}]}],
     }), server.address().port);
-    assert.equal(await browser.execute(p => window.__lodestoryLifecycleTest.openTemporaryProject(p), parent), true);
+    if (prepare) {
+      const {project} = await browser.execute(parentPath => window.__lodestoryLifecycleTest.invokeBackend(
+        "create_project", {parentPath, name: "工具测试"}), parent);
+      await prepare(project);
+      assert.equal(await browser.execute(p => window.__lodestoryLifecycleTest.openPreparedProject(p), project), true);
+    } else assert.equal(await browser.execute(p => window.__lodestoryLifecycleTest.openTemporaryProject(p), parent), true);
     const project = await browser.execute(() => window.__lodestoryLifecycleTest.snapshot().session.project);
     await $("button=Agent").waitForClickable({timeout: 10000});
     await $("button=Agent").click();
@@ -38,7 +43,7 @@ export async function withAgentProject(handle, run) {
   }
 }
 
-export async function runToolConversation({steps, prompt, previews, verify}) {
+export async function runToolConversation({steps, prompt, previews, verify, prepare, beforeSend, beforeClose}) {
   const requests = [];
   const results = {};
   await withAgentProject((data, response) => {
@@ -59,17 +64,20 @@ export async function runToolConversation({steps, prompt, previews, verify}) {
     frame({type: "response.completed", response: {status: "completed", id: "resp_" + index, model: "local", output}});
     response.end();
   }, async project => {
+    await beforeSend?.(project);
     await $(".agent-window textarea").setValue(prompt);
     await $('.agent-controls button[aria-label="发送"]').click();
-    for (const [title, reject, message] of previews) {
+    for (const [title, reject, message, inspect] of previews) {
       await browser.waitUntil(() => browser.execute(text => document.querySelector(".agent-call > strong")?.textContent.includes(text), title),
         {timeout: 10000, timeoutMsg: "未看到授权预览 " + title + " " + JSON.stringify(results)});
       if (message) assert.match(await $(".agent-window").getText(), message);
+      await inspect?.(project);
       await $(reject ? "button=拒绝" : "button=允许本次").click();
     }
     await $(".agent-answer").waitForDisplayed();
     for (const [name] of steps) assert.ok(requests[0].tools.some(tool => tool.name === name), name);
+    await beforeClose?.(project, results, requests);
     assert.equal(await browser.execute(() => window.__lodestoryLifecycleTest.closeProject()), true);
     await verify(results, path.join(project.path, ".lodestory"));
-  });
+  }, prepare);
 }

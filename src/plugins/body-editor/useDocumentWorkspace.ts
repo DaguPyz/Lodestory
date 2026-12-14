@@ -16,6 +16,7 @@ export function useDocumentWorkspace(workspace: DocumentWorkspace) {
     select: workspace.select,
     update: workspace.update,
     registerContentReader: workspace.registerContentReader,
+    registerTextEditor: workspace.registerTextEditor,
     save: workspace.save,
     saveAs: workspace.saveAs,
     saveAll: workspace.saveAll,

@@ -262,14 +262,14 @@ test("the workbench waits for an accepted document creation before releasing pro
   assert.equal(fileStore.getSnapshot().blocked, true);
   assert.equal(await workspace.create("", "迟到创建"), null);
   release.resolve();
-  assert.equal((await creating).path, "未完成写入.md");
+  assert.equal((await creating).path, "未完成写入.txt");
   assert.equal(await closing, true);
-  assert.deepEqual(disk.get("/book/未完成写入.md"), []);
+  assert.deepEqual(disk.get("/book/未完成写入.txt"), []);
   assert.equal(storage.getFiles(session.id), null);
-  assert.equal(fileStore.write("未完成写入.md", [88]), false);
+  assert.equal(fileStore.write("未完成写入.txt", [88]), false);
   assert.equal(await workbench.openProject(project), true);
   await waitForWorkbenchReady(workbench);
-  assert.equal(await documents.getWorkspace(workbench.getSnapshot().session.id).open("未完成写入.md"), true);
+  assert.equal(await documents.getWorkspace(workbench.getSnapshot().session.id).open("未完成写入.txt"), true);
   await f.createdCores.at(-1).unmountAll();
 });
 

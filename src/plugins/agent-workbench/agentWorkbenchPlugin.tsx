@@ -88,7 +88,7 @@ export function createAgentWorkbenchPlugin(): Plugin {
       removers.push(shortcuts.registerBinding({id: commandId + ".default", commandId, scopeId: shortcutScopeIds.workbench,
         keys: "Mod+Shift+A", allowInInput: true}));
       context.provide(agentWorkbenchKey, {
-        async addReference({projectSessionId, sourceId, title, text}: AgentReference & {projectSessionId: string}) {
+        async addReference({projectSessionId, sourceId, title, text, documentRange}: AgentReference & {projectSessionId: string}) {
           const panel = current();
           if (!panel || panel.project.projectSessionId !== projectSessionId) throw new Error("引用不属于当前作品。");
           const selected = panel.project.getSnapshot().selected;
@@ -98,7 +98,7 @@ export function createAgentWorkbenchPlugin(): Plugin {
           const draft = panel.drafts.get(id) ?? empty ?? {text: "", references: []};
           if (empty) panel.drafts.delete("");
           panel.view = "chat";
-          panel.drafts.set(id, {...draft, references: [...draft.references, {sourceId, title, text}]});
+          panel.drafts.set(id, {...draft, references: [...draft.references, {sourceId, title, text, documentRange}]});
           panel.show(true);
         },
       });

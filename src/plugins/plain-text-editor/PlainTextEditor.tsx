@@ -11,12 +11,20 @@ import "./plain-text-editor.css";
 const documentCardScope = (document: Pick<EditorProps, "documentId" | "persistentId">): FloatingCardScope =>
   ({id: `document:${document.documentId}`, persistentId: document.persistentId});
 
+function selectedRange(driver: PlainTextDriver) {
+  const {anchor, head} = driver.getSelection();
+  const start = Math.min(anchor, head), end = Math.max(anchor, head);
+  // Select All includes the file signature. Keep it outside the editable passage.
+  return {start: start === 0 && end > 0 && driver.getContent().startsWith("\uFEFF") ? 1 : start, end};
+}
+
 /** One document owns one input, viewport, text model and undo stack. */
 export default function PlainTextEditor(props: EditorProps & {
   i18n?: I18nService;
   floatingCards: FloatingCardsService;
   sessionId?: string;
   fileName?: string;
+  path?: string;
   agent: AgentWorkbenchService;
 }) {
   const t = useTranslation(props.i18n);
@@ -86,17 +94,27 @@ export default function PlainTextEditor(props: EditorProps & {
       instance.setHighlights(current.current.active ? current.current.highlights : undefined);
       current.current.onReady({
         focus() { if (alive && current.current.active) instance?.focus(); },
+        textEditor: {
+          getSelection() {
+            if (!alive || !instance) throw new Error("纯文本编辑器已关闭。");
+            return selectedRange(instance);
+          },
+          applyTextEdit({content, start, end, text}) {
+            return !!(alive && instance && current.current.active && !current.current.readOnly
+              && instance.applyTextEdit(content, start, end, text));
+          },
+        },
         getContextMenuActions(target) {
-          if (!alive || !instance || !current.current.active) return [];
+          if (!alive || !instance || !current.current.active || target?.closest(".plain-text-search")) return [];
           const preview = target && instance.getContextMenuPreview(target);
           const actions = [...preview?.getContextMenuActions?.() ?? []];
-          const {anchor, head} = instance.getSelection();
-          const {agent, sessionId, persistentId, documentId, fileName} = current.current;
-          if (sessionId && anchor !== head) {
-            const text = instance.getContent().slice(Math.min(anchor, head), Math.max(anchor, head));
+          const {start, end} = selectedRange(instance);
+          const {agent, sessionId, persistentId, documentId, fileName, path} = current.current;
+          if (sessionId && start !== end) {
+            const text = instance.getContent().slice(start, end);
             actions.push({id: "reference-selection", label: "添加到 AI 会话", restoreFocus: false,
               run: () => agent.addReference({projectSessionId: sessionId, sourceId: persistentId ?? documentId,
-                title: (fileName || "正文") + " · 选中正文", text})});
+                title: (fileName || "正文") + " · 选中正文", text, documentRange: path ? {path, start, end} : undefined})});
           }
           if (!instance.canComplete()) return actions;
           return [{id: "show-completion", label: translator.current("显示补全"), restoreFocus: false, run: () => instance?.openCompletion()}, ...actions];

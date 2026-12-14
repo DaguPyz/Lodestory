@@ -35,8 +35,8 @@ export function createPlainTextEditorPlugin(): Plugin {
           const {default: Editor} = await import("./PlainTextEditor");
           return {default: (props: EditorProps) => {
             const sessionId = workbench.getSnapshot().session?.id;
-            const fileName = sessionId && documents.getWorkspace(sessionId)?.getSnapshot().documents.find(d => d.id === props.documentId)?.fileName;
-            return createElement(Editor, {...props, i18n, floatingCards, sessionId, agent, fileName});
+            const document = sessionId ? documents.getWorkspace(sessionId)?.getSnapshot().documents.find(d => d.id === props.documentId) : undefined;
+            return createElement(Editor, {...props, i18n, floatingCards, sessionId, agent, fileName: document?.fileName, path: document?.path});
           }};
         },
       }));

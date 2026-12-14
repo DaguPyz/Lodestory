@@ -1,11 +1,13 @@
 import type {Plugin} from "@lodestory/sdk";
-import {documentsKey, documentRevealRequested, type DocumentsService} from "@lodestory/sdk/documents";
+import {agentToolsKey} from "@lodestory/sdk/agent-tools";
+import {documentsKey, documentRevealRequested, projectDocumentCatalogKey, type DocumentsService} from "@lodestory/sdk/documents";
 import {projectStorageKey} from "@lodestory/sdk/project-storage";
 import {workbenchKey} from "@lodestory/sdk/workbench";
 import {shortcutsKey, shortcutCommandIds, shortcutScopeIds} from "@lodestory/sdk/shortcuts";
 import {createDocumentWorkspace} from "./createDocumentWorkspace";
 import {createDocumentFiles} from "./documentFiles";
 import {createDocumentIdentityIndex} from "./documentIdentityIndex";
+import {registerAgentActions} from "./agentActions";
 
 type ManagedSession = {
   workspace: ReturnType<typeof createDocumentWorkspace>;
@@ -18,13 +20,14 @@ type ManagedSession = {
 export function createDocumentsPlugin(): Plugin {
   let cleanup: (() => Promise<void>) | undefined;
   return {
-    id: "documents", version: "0.1.0", requires: [workbenchKey, projectStorageKey, shortcutsKey], provides: [documentsKey],
+    id: "documents", version: "0.1.0", requires: [workbenchKey, projectStorageKey, shortcutsKey, agentToolsKey],
+    runtimeRequires: [projectDocumentCatalogKey], provides: [documentsKey],
     activate(context) {
       const workbench = context.get(workbenchKey);
       const storage = context.get(projectStorageKey);
       const shortcuts = context.get(shortcutsKey);
       const sessions = new Map<string, ManagedSession>();
-      const registrations: (() => void)[] = [];
+      const registrations: (() => void | Promise<void>)[] = [];
       let alive = true;
       const service: DocumentsService = Object.freeze({
         getWorkspace(sessionId: string) {
@@ -39,13 +42,17 @@ export function createDocumentsPlugin(): Plugin {
         removeSubscription?.();
         const errors: unknown[] = [];
         for (const remove of registrations.splice(0).reverse()) {
-          try { remove(); } catch (error) { errors.push(error); }
+          try { await remove(); } catch (error) { errors.push(error); }
         }
         try { await removeParticipant?.(); } catch (error) { errors.push(error); }
         sessions.clear();
         if (errors.length) throw Object.assign(new Error("Documents failed to stop."), {errors});
       };
       context.provide(documentsKey, service);
+      registerAgentActions(context, id => {
+        const session = sessions.get(id);
+        return alive && session && !session.disposed && !session.leaving ? session.workspace : undefined;
+      }, registrations);
       removeSubscription = workbench.subscribe(() => {
         for (const session of sessions.values()) session.workspace.refreshBlocked();
       });

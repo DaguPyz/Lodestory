@@ -20,6 +20,9 @@ function createFixture() {
   const decode = value => decoder.decode(Uint8Array.from(value));
   const sameBytes = (left, right) => left.length === right.length && left.every((value, index) => value === right[index]);
   const documentsKey = Object.freeze({id: "app/documents"});
+  const agentToolsKey = Object.freeze({id: "app/agent-tools"});
+  const projectDocumentCatalogKey = Object.freeze({id: "app/project-document-catalog"});
+  const tools = new Map();
   const documentRevealRequested = Object.freeze({id: "app/documents/reveal-requested"});
   const workbenchKey = Object.freeze({id: "app/workbench"});
   const projectStorageKey = Object.freeze({id: "app/project-storage"});
@@ -85,7 +88,8 @@ function createFixture() {
       TextEncoder,
       TextDecoder,
       require(specifier) {
-        if (specifier === "@lodestory/sdk/documents") return {documentsKey, documentRevealRequested};
+        if (specifier === "@lodestory/sdk/documents") return {documentsKey, documentRevealRequested, projectDocumentCatalogKey};
+        if (specifier === "@lodestory/sdk/agent-tools") return {agentToolsKey};
         if (specifier === "@lodestory/sdk/project-storage") return {projectStorageKey};
         if (specifier === "@lodestory/sdk/workbench") return {workbenchKey};
         if (specifier === "@lodestory/sdk/shortcuts") return {shortcutsKey, shortcutCommandIds, shortcutScopeIds};
@@ -233,6 +237,10 @@ function createFixture() {
       if (key === workbenchKey) return workbench;
       if (key === projectStorageKey) return {getFiles: sessionId => storageFor(sessionId).files};
       if (key === shortcutsKey) return shortcuts;
+      if (key === agentToolsKey) return {registerTool(tool) {
+        tools.set(tool.name, tool);
+        return async () => { tools.delete(tool.name); };
+      }};
       throw new Error(`Unexpected service key: ${key}`);
     },
     provide(key, value) { provided.set(key, value); },
@@ -245,7 +253,7 @@ function createFixture() {
   const plugin = createDocumentsPlugin();
   return {
     controls, context, emitted, logs, participants, participationBySession, plugin, provided, encode, decode,
-    documentsKey, documentRevealRequested, workbenchKey, projectStorageKey, shortcutsKey, shortcuts,
+    documentsKey, documentRevealRequested, workbenchKey, projectStorageKey, shortcutsKey, shortcuts, agentToolsKey, projectDocumentCatalogKey, tools,
     shortcutCommandIds, shortcutScopeIds, commands, bindings, scopes, stores,
     setWorkbench, workbench,
     activate() { plugin.activate(context); return provided.get(documentsKey); },
@@ -262,9 +270,11 @@ const projectSession = (id, path) => ({id, project: {id: `project-${id}`, name: 
 
 test("documents depends on project storage and owns one tab workspace per workbench session", async () => {
   const f = createFixture();
-  assert.deepEqual(Array.from(f.plugin.requires), [f.workbenchKey, f.projectStorageKey, f.shortcutsKey]);
+  assert.deepEqual(Array.from(f.plugin.requires), [f.workbenchKey, f.projectStorageKey, f.shortcutsKey, f.agentToolsKey]);
+  assert.deepEqual(Array.from(f.plugin.runtimeRequires), [f.projectDocumentCatalogKey]);
   assert.deepEqual(Array.from(f.plugin.provides), [f.documentsKey]);
   const documents = f.activate();
+  assert.deepEqual([...f.tools.keys()], ["readDocument", "insertDocumentText", "replaceDocumentText", "deleteDocumentText"]);
   assert.equal(documents.getWorkspace("session-a"), null);
 
   const firstSession = projectSession("session-a", "/projects/first");
@@ -302,6 +312,7 @@ test("documents depends on project storage and owns one tab workspace per workbe
   f.participationBySession.delete(secondSession.id);
   assert.equal(documents.getWorkspace(secondSession.id), null);
   await f.plugin.deactivate();
+  assert.equal(f.tools.size, 0);
 });
 
 test("save and close commands reject unavailable work and stale sessions", async () => {

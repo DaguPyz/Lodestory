@@ -4,6 +4,14 @@ import type {ProjectSaveState} from "./project-storage.js";
 
 export type DocumentSaveState = ProjectSaveState;
 
+/** Raw UTF-16 offsets in the exact document text, end exclusive. */
+export type DocumentRange = Readonly<{start: number; end: number}>;
+export type DocumentTextEditor = Readonly<{
+  getSelection(): DocumentRange;
+  /** Check the source again, record one undo step and synchronously report the result via onChange. */
+  applyTextEdit(edit: DocumentRange & {content: string; text: string}): boolean;
+}>;
+
 /** 一次工作台会话内打开的文档；ID 由服务分配，路径相对于项目根目录。 */
 export type OpenDocument = Readonly<{
   id: string;
@@ -63,6 +71,8 @@ export type DocumentWorkspace = {
    * read safely, which blocks the corresponding operation.
    */
   registerContentReader?(documentId: string, reader: (currentContent: string) => string): () => void;
+  /** Register only while the active document has a writable, mounted editor. */
+  registerTextEditor?(documentId: string, editor: DocumentTextEditor): () => void;
   /** 先保存再关闭，保存失败时保留并选择该文档。 */
   close(id: string): Promise<boolean>;
   /** 按传入顺序逐个关闭调用时的文档；失败或会话不可操作时停止，保留剩余文档。不包含之后新开的文档。 */

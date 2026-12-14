@@ -1,4 +1,4 @@
-import type {DocumentSnapshot, DocumentWorkspace, OpenDocument} from "@lodestory/sdk/documents";
+import type {DocumentSnapshot, DocumentTextEditor, DocumentWorkspace, OpenDocument} from "@lodestory/sdk/documents";
 import type {DocumentTextFile, DocumentTextFiles} from "./documentFiles";
 import type {createDocumentIdentityIndex} from "./documentIdentityIndex";
 
@@ -23,6 +23,8 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
     const membershipTokens = new Map<string, Readonly<{openId: string}>>();
     let lastOpenId = 0;
     const contentReaders = new Map<string, {token: symbol; reader: (currentContent: string) => string}>();
+    let activeEditor: {id: string; openId?: string; editor: DocumentTextEditor} | undefined;
+    const editorWaiters = new Set<() => void>();
     const renameDocumentAliases = new Map<string, string>();
     const cached = new Map<string, CachedDocument>();
     const canMutate = options.canMutate ?? (() => true);
@@ -141,6 +143,9 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
     function publish() {
         if (disposed) return;
         pruneMissingFiles();
+        if (activeEditor && (activeEditor.id !== activeId || membershipTokens.get(activeEditor.id)?.openId !== activeEditor.openId)) {
+            activeEditor = undefined;
+        }
         const fileByPath = new Map(files.getSnapshot().files.map(file => [file.path, file]));
         const nextDocuments = openPaths.flatMap(path => {
             const file = fileByPath.get(path);
@@ -322,6 +327,46 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
         pendingContentRecovery.delete(path);
         cached.delete(encodeURIComponent(path));
         return true;
+    }
+
+    function liveDocument(path: string) {
+        const id = encodeURIComponent(path);
+        if (blocked() || deletingPath === path || closing.has(id)) throw new Error("文稿暂时不可用。");
+        if (!membershipTokens.has(id)) return undefined;
+        if (pendingContentRecovery.has(path)) throw new Error("文稿有暂存的修改，请先重试保存。");
+        if (!flushContentReader(id)) throw new Error(localError ?? "无法读取最新正文。");
+        const document = snapshot.documents.find(item => item.id === id);
+        if (!document || blocked() || closing.has(id) || deletingPath === path) throw new Error("文稿已关闭或暂时不可用。");
+        return document;
+    }
+
+    function editorFor(document: OpenDocument) {
+        return activeEditor?.id === document.id && activeEditor.openId === document.openId ? activeEditor.editor : undefined;
+    }
+
+    // Opening a tab finishes before React loads its editor. Never fall back to replacing the whole buffer.
+    function waitForEditor(document: OpenDocument, signal: AbortSignal) {
+        return new Promise<DocumentTextEditor>((resolve, reject) => {
+            const finish = (editor?: DocumentTextEditor) => {
+                clearTimeout(timer);
+                unsubscribe();
+                editorWaiters.delete(check);
+                signal.removeEventListener("abort", check);
+                if (editor) resolve(editor);
+                else reject(new Error("文稿已切换、操作已取消或编辑器未就绪，未修改正文。"));
+            };
+            const check = () => {
+                if (signal.aborted || blocked() || activeId !== document.id || deletingPath === document.path
+                    || membershipTokens.get(document.id)?.openId !== document.openId) return finish();
+                const editor = editorFor(document);
+                if (editor) finish(editor);
+            };
+            const timer = setTimeout(finish, 5000);
+            const unsubscribe = service.subscribe(check);
+            editorWaiters.add(check);
+            signal.addEventListener("abort", check, {once: true});
+            check();
+        });
     }
 
     function flushOpenContentReaders(): boolean {
@@ -698,6 +743,13 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
                 if (contentReaders.get(documentId)?.token === token) contentReaders.delete(documentId);
             };
         },
+        registerTextEditor(id: string, editor: DocumentTextEditor) {
+            if (disposed || id !== activeId || !membershipTokens.has(id)) return () => {};
+            const registration = {id, openId: membershipTokens.get(id)!.openId, editor};
+            activeEditor = registration;
+            for (const check of [...editorWaiters]) check();
+            return () => { if (activeEditor === registration) activeEditor = undefined; };
+        },
         deleteDocument(path: string, options: { discardChanges?: boolean } = {}) {
             if (blocked() || deletingPath !== null || creating) return Promise.resolve(false);
             if (!validPath(path)) {
@@ -870,6 +922,9 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
 
     return {
         service,
+        liveDocument,
+        editorFor,
+        waitForEditor,
         refreshBlocked() {
             const resumed = identities?.resumeSave();
             if (resumed) trackIdentity(resumed);
@@ -903,6 +958,7 @@ export function createDocumentWorkspace(files: DocumentTextFiles, options: Optio
             const contentFlushed = flushOpenContentReaders();
             const readerError = localError;
             contentReaders.clear();
+            activeEditor = undefined;
             disposed = true;
             selection += 1;
             snapshot = Object.freeze({

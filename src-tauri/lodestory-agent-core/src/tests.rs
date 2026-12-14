@@ -233,6 +233,29 @@ fn tool_results_remain_valid_json_with_a_cursor_and_unicode() {
     assert!(!preview["preview"].as_str().unwrap().is_empty());
 }
 
+#[test]
+fn text_page_keeps_its_revision_and_resumes_at_a_complete_utf16_boundary() {
+    let text = "风🌙\r\n\"".repeat(180);
+    let end = 17 + text.encode_utf16().count();
+    let result = json!({"ok": true, "value": {
+        "path": "第三章.txt", "revision": "draft", "text": text, "start": 17,
+        "end": end, "rangeEnd": end, "total": end + 20, "nextStart": null
+    }});
+    for limit in [2048, 4096, 8192] {
+        let page = tool_output::for_model(&result, limit);
+        assert!(page.len().div_ceil(2) + 6 <= limit / 10);
+        let page: Value = serde_json::from_str(&page).unwrap();
+        let value = &page["value"];
+        let kept = value["text"].as_str().unwrap();
+        assert!(!kept.is_empty() && text.starts_with(kept) && !kept.ends_with('\r'));
+        assert_eq!(value["revision"], "draft");
+        assert_eq!(value["end"], 17 + kept.encode_utf16().count());
+        assert_eq!(value["nextStart"], value["end"]);
+        assert_eq!(value["rangeEnd"], end);
+    }
+    assert_eq!(result["value"]["text"], text);
+}
+
 #[tokio::test]
 async fn previously_blocked_failed_turn_can_resume_without_replaying_its_writes() {
     let rows: Vec<_> = (0..50)

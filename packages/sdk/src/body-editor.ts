@@ -1,5 +1,6 @@
 import type {ComponentType, ReactNode} from "react";
 import type {ConfigItem} from "./config.js";
+import type {DocumentTextEditor} from "./documents.js";
 import {createServiceKey} from "./ServiceKey.js";
 import type {PluginContribution} from "./Plugin.js";
 import type {FloatingCardInfo, FloatingCardInfoSection, FloatingCardPreview} from "./floating-cards.js";
@@ -27,6 +28,8 @@ export type EditorHandle = Readonly<{
     focus(): void;
     /** 同步提交原生输入并返回全文；传入宿主最新内容，以先接纳尚未渲染的外部替换。 */
     flushContent?(currentContent?: string): string;
+    /** Available for editors supporting reversible, verified text range edits. */
+    textEditor?: DocumentTextEditor;
     /** Reveal a verified range in visible text without changing document content. */
     revealSearchRange?(target: EditorSearchRange): boolean;
     /** 返回当前菜单操作。传入打开菜单时的触发元素，该元素可能在选中菜单项前已被重绘替换。 */

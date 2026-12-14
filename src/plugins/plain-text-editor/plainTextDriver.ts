@@ -715,6 +715,14 @@ export function createPlainTextDriver(root: HTMLElement, initialContent: string,
       configure(); syncInput();
     },
     getContent() { return model.getText(); },
+    applyTextEdit(content: string, start: number, end: number, text: string) {
+      if (destroyed || readOnly || composing || input.value !== bufferValue || model.getText() !== content
+        || !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || end > content.length) return false;
+      // The workspace already normalized line endings for the approved preview.
+      history.breakGroup();
+      edit(start, end, text, undefined, undefined, false, true);
+      return true;
+    },
     flushContent() {
       if (destroyed) throw new Error("纯文本编辑器已关闭。");
       if (composing) finishComposition();

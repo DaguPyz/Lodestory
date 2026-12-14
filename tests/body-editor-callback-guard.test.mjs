@@ -11,11 +11,17 @@ test("content flush handles reject reads from replaced or invalidated editors", 
   const guard = createEditorCallbackGuard(token, candidate => candidate === current, {
     onChange() {}, onError() {}, onReady(handle) { exposed = handle; },
   });
-  guard.onReady({focus() {}, flushContent() { reads++; return "待提交的正文"; }});
+  guard.onReady({focus() {}, flushContent() { reads++; return "待提交的正文"; }, textEditor: {
+    getSelection() { return {start: 0, end: 3}; },
+    applyTextEdit() { assert.fail("a stale handle must not edit the old manuscript"); },
+  }});
   const first = exposed;
   assert.equal(first.flushContent(), "待提交的正文");
+  assert.equal(first.textEditor.getSelection().end, 3);
   guard.onReady({focus() {}, flushContent() { reads++; return "新的正文"; }});
   assert.throws(() => first.flushContent(), /no longer active/);
+  assert.throws(() => first.textEditor.getSelection(), /no longer active/);
+  assert.equal(first.textEditor.applyTextEdit({content: "待提交的正文", start: 0, end: 3, text: ""}), false);
   const second = exposed;
   assert.equal(second.flushContent(), "新的正文");
   current = Symbol("replacement");

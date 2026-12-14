@@ -66,6 +66,14 @@ export function BodyEditor({active, i18n, floatingLayer}: {active: boolean; i18n
   }, [workspace.getSnapshot, workspace.registerContentReader]);
 
   useEffect(() => {
+    const id = workspace.activeId;
+    const target = id && handles.current.get(id)?.textEditor;
+    if (id && target && active && !editor.busy && !workspace.deletingPath) {
+      return workspace.registerTextEditor?.(id, target);
+    }
+  }, [active, editor.busy, readyVersion, workspace.activeId, workspace.deletingPath, workspace.registerTextEditor]);
+
+  useEffect(() => {
     const target = editor.searchTarget;
     if (!target) return;
     // Strict Mode can replace a newly registered handle during the current effect flush.

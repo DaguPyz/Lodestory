@@ -2,7 +2,11 @@ import {createServiceKey} from "./ServiceKey.js";
 import type {AgentModelSelection} from "./agent-models.js";
 import type {AgentChange, AgentToolResult} from "./agent-tools.js";
 
-export type AgentReference = Readonly<{sourceId: string; title: string; text: string}>;
+export type AgentReference = Readonly<{
+  sourceId: string; title: string; text: string;
+  /** Location when the author attached a selection. Verify against live text before editing. */
+  documentRange?: Readonly<{path: string; start: number; end: number}>;
+}>;
 export type AgentSession = Readonly<{
   id: string; title: string; model: AgentModelSelection | null;
   created: number; updated: number; count: number; deleting?: boolean;

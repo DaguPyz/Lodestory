@@ -7,8 +7,8 @@ pub(super) fn for_model(result: &Value, limit: usize) -> String {
     if raw.len() <= bytes {
         return raw;
     }
-    // Keep complete rows and a usable cursor for paginated tools, even in old sessions.
-    if let Some(page) = smaller_page(result, bytes) {
+    // Keep a usable cursor for paginated tools, even in old sessions.
+    if let Some(page) = smaller_page(result, bytes).or_else(|| smaller_text_page(result, bytes)) {
         return page;
     }
     // Non-paginated results may contain arbitrarily large strings. Do not return
@@ -32,6 +32,45 @@ pub(super) fn for_model(result: &Value, limit: usize) -> String {
         }
         end = end.saturating_sub(encoded.len() - bytes);
     }
+}
+
+// A text range uses UTF-16 offsets in the editor, while the model budget counts JSON bytes.
+fn smaller_text_page(result: &Value, bytes: usize) -> Option<String> {
+    let value = result.get("value")?;
+    let text = value.get("text")?.as_str()?;
+    let start = value.get("start")?.as_u64()?;
+    let end = value.get("end")?.as_u64()?;
+    if value.get("rangeEnd")?.as_u64()? < end
+        || end.checked_sub(start)? != text.encode_utf16().count() as u64
+    {
+        return None;
+    }
+    let mut page = result.clone();
+    page["truncated"] = json!(true);
+    page["value"]["text"] = json!("");
+    page["value"]["nextStart"] = json!(end);
+    let mut cut = bytes.checked_sub(page.to_string().len())?.min(text.len());
+    while cut > 0 {
+        while !text.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        if text[..cut].ends_with('\r') && text[cut..].starts_with('\n') {
+            cut -= 1;
+        }
+        if cut == 0 {
+            break;
+        }
+        let next = start + text[..cut].encode_utf16().count() as u64;
+        page["value"]["text"] = json!(&text[..cut]);
+        page["value"]["end"] = json!(next);
+        page["value"]["nextStart"] = json!(next);
+        let encoded = page.to_string();
+        if encoded.len() <= bytes {
+            return Some(encoded);
+        }
+        cut = cut.saturating_sub(encoded.len() - bytes).max(cut / 2);
+    }
+    None
 }
 
 fn smaller_page(result: &Value, bytes: usize) -> Option<String> {

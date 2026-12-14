@@ -45,7 +45,6 @@ export function Manuscript({t = sourceText, document, visible, active, readOnly 
   }, [document.id, onEditorReady]);
   const editorActive = active && visible;
   const sources = useMemo(() => format && connectSources?.(format), [connectSources, format]);
-  const editorActions = editorHandle?.getContextMenuActions?.() ?? [];
   const [, refreshMenu] = useState(0);
   useEffect(() => {
     if (editorActive && sources) return sources.highlights?.subscribe(() => refreshMenu(version => version + 1));
@@ -55,6 +54,8 @@ export function Manuscript({t = sourceText, document, visible, active, readOnly 
     const current = latest.current;
     if (contextDocumentId !== current.documentId) return [];
     const actions = current.handle?.getContextMenuActions?.(target) ?? [];
+    // Selections can change without a React render. Check actions when the menu is requested.
+    if (!actions.length && target?.closest("input, textarea, [contenteditable='true']")) return [];
     const generation = current.generation;
     const handle = current.handle;
     const entries: MenuEntry<ManuscriptMenuContext>[] = [{
@@ -93,7 +94,7 @@ export function Manuscript({t = sourceText, document, visible, active, readOnly 
   return (
     <ContextMenuRegion resolveContext={target => ({documentId: document.id, target})}
       label={t("{fileName}文稿操作", {values: {fileName: document.fileName}})}
-      mode={editorActions.length ? "custom" : undefined} items={menuItems}>
+      mode={editorHandle?.getContextMenuActions ? "custom" : undefined} items={menuItems}>
     <section
       className="editor-document"
       data-editor-scroll={definition?.scrollMode ?? "document"}

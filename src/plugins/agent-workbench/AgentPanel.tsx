@@ -15,18 +15,26 @@ export type PanelState = {
   view: "chat" | "list" | "memory"; visible: boolean; show(open: boolean): void; refresh(): void; revision(): number; subscribe(fn: () => void): () => void;
 };
 type Action = {type: "rename" | "delete"; session: AgentSession} | {type: "memory"; index?: number};
-const status = (turn: AgentTurn, compacting = false) => {
-  if (compacting) return "正在压缩上下文…";
+function status(turn: AgentTurn, compacting = false) {
+  if (turn.status !== "running") {
+    const text = {cancelled: "已停止", interrupted: "已中断", failed: turn.error ?? "生成失败", completed: ""}[turn.status];
+    return {text};
+  }
+  if (compacting) return {text: "正在压缩上下文…", loading: "compacting"};
   const last = turn.messages[turn.messages.length - 1];
-  if (turn.status !== "running") return {cancelled: "已停止", interrupted: "已中断", failed: turn.error ?? "生成失败", completed: ""}[turn.status];
-  return last?.type === "tool" && !last.result ? last.change ? "等待确认" : "工具执行中" : last?.type === "text" ? "生成中" : "思考中";
-};
+  if (last?.type === "tool" && !last.result) {
+    return last.change ? {text: "等待确认", waiting: true} : {text: "工具执行中", loading: "tool"};
+  }
+  return last?.type === "text" ? {text: "生成中", loading: "generating"} : {text: "思考中", loading: "thinking"};
+}
 
 function Transcript({turn, core, remember, retry, report, compacting}: {
   compacting: boolean;
   turn: AgentTurn; core: AgentCoreService; remember(text: string): void; retry?: () => void; report(text: string): void;
 }) {
+  const progress = status(turn, compacting);
   const retryInline = turn.messages[turn.messages.length - 1]?.type === "text" && turn.status === "completed";
+  const retryButton = retry && <IconButton label="重新生成" onClick={retry}><Icon name="refresh"/></IconButton>;
   return <article className="agent-turn">
     <section className="agent-question">
       {turn.references.map((ref, i) => <details key={i}><summary>{ref.title}</summary><pre>{ref.text}</pre></details>)}
@@ -37,10 +45,10 @@ function Transcript({turn, core, remember, retry, report, compacting}: {
       ? <div key={i} className="agent-answer">
         <AgentMarkdown text={message.text}/>
         {turn.status !== "running" && <div className="agent-row">
-          <Button variant="ghost" onClick={() => void navigator.clipboard.writeText(message.text)
-            .then(() => report("已复制"), () => report("复制失败。"))}>复制</Button>
-          <Button variant="ghost" onClick={() => remember(message.text)}>保存为作品记忆</Button>
-          {retryInline && i === turn.messages.length - 1 && retry && <Button variant="ghost" onClick={retry}>重新生成</Button>}
+          <IconButton label="复制" onClick={() => void navigator.clipboard.writeText(message.text)
+            .then(() => report("已复制"), () => report("复制失败。"))}><Icon name="copy"/></IconButton>
+          <IconButton label="保存为作品记忆" onClick={() => remember(message.text)}><Icon name="bookmarkPlus"/></IconButton>
+          {retryInline && i === turn.messages.length - 1 && retryButton}
         </div>}
       </div>
       : <section key={i} className="agent-call">
@@ -57,9 +65,31 @@ function Transcript({turn, core, remember, retry, report, compacting}: {
           </div>
         </>}
       </section>)}
-    {!retryInline && <div className="agent-row"><small role="status">{status(turn, compacting)}</small>
-      {retry && <Button variant="ghost" onClick={retry}>重新生成</Button>}</div>}
+    {!retryInline && <div className="agent-row">
+      <small role="status">
+        {progress.loading
+          ? <span key={progress.loading} className="agent-loading" data-phase={progress.loading}>{progress.text}</span>
+          : progress.text}
+      </small>
+      {retryButton}
+    </div>}
   </article>;
+}
+
+function ContextUsage({used, limit}: NonNullable<AgentTurn["usage"]>) {
+  if (!Number.isFinite(used) || used < 0 || !Number.isFinite(limit) || limit <= 0) return null;
+  const percent = Math.min(used / limit, 1) * 100;
+  const details = `${Math.round(percent)}% · ${used.toLocaleString()} / ${limit.toLocaleString()} tokens`;
+  return <small className="agent-context-usage" role="meter" aria-label="上下文占用（估算）"
+    aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} aria-valuetext={details}
+    title={`上下文占用（估算） ${details}`}>
+    <svg viewBox="0 0 26 26" fill="none" strokeWidth="2" aria-hidden="true" focusable="false">
+      <circle cx="13" cy="13" r="12" stroke="currentColor" opacity=".25"/>
+      {percent > 0 && <circle cx="13" cy="13" r="12" stroke="currentColor" strokeLinecap="round"
+        transform="rotate(-90 13 13)" pathLength="100" strokeDasharray={`${percent} 100`}/>}
+    </svg>
+    {Math.round(percent)}%
+  </small>;
 }
 
 export function AgentPanel({panel, layer, active}: {panel: PanelState; layer?: HTMLElement; active: boolean}) {
@@ -87,7 +117,7 @@ export function AgentPanel({panel, layer, active}: {panel: PanelState; layer?: H
   const running = pending?.turn;
   const last = state.turns[state.turns.length - 1];
   const changedProvider = connection && (last ? last.model.connectionId !== connection.id : state.memory.length > 0 && settings.defaultModel?.connectionId !== connection.id);
-  const waiting = [...panel.pending.values()].some(e => status(e.turn) === "等待确认");
+  const waiting = [...panel.pending.values()].some(e => status(e.turn).waiting);
   const badge = waiting ? "待确认" : panel.unread.size ? "新回复" : panel.pending.size ? "运行中" : "";
 
   function update(changes: Partial<Draft>) {
@@ -176,7 +206,7 @@ export function AgentPanel({panel, layer, active}: {panel: PanelState; layer?: H
             <Button disabled={busy} variant="ghost" onClick={() => void run(async () => { await project.select(s.id); setView("chat"); })}>
               <span>{s.title}</span>
             </Button>
-            <small>{panel.pending.has(s.id) ? status(panel.pending.get(s.id)!.turn, panel.pending.get(s.id)?.type === "compacting") : panel.unread.has(s.id) ? "新回复" : ""}</small>
+            <small>{panel.pending.has(s.id) ? status(panel.pending.get(s.id)!.turn, panel.pending.get(s.id)?.type === "compacting").text : panel.unread.has(s.id) ? "新回复" : ""}</small>
             <IconButton label="重命名" onClick={() => { setAction({type: "rename", session: s}); setEdit(s.title); }}><Icon name="pencil"/></IconButton>
             <IconButton label="删除会话" onClick={() => setAction({type: "delete", session: s})}><Icon name="trash"/></IconButton>
           </div>)}
@@ -229,9 +259,12 @@ export function AgentPanel({panel, layer, active}: {panel: PanelState; layer?: H
                 update({connection: undefined, selection});
                 if (session) void run(() => project.update(key, {model: selection}));
               }}/>
-            {last?.usage && <small title="上下文占用（估算）">{Math.round(100 * last.usage.used / last.usage.limit)}%</small>}
-            {running ? <Button onClick={() => void core.cancelTurn(running.id)}>停止生成</Button>
-              : <Button variant="primary" disabled={busy || !model || !draft.text.trim()} onClick={() => send()}>发送</Button>}
+            {last?.usage && <ContextUsage {...last.usage}/>}
+            {running ? <IconButton label="停止生成" onClick={() => void core.cancelTurn(running.id)}>
+              <Icon name="stop" size="medium"/>
+            </IconButton> : <IconButton label="发送" tooltip="发送 (Enter)" disabled={busy || !model || !draft.text.trim()} onClick={() => send()}>
+              <Icon name="arrowUp" size="medium"/>
+            </IconButton>}
           </div>
         </footer>
       </>}

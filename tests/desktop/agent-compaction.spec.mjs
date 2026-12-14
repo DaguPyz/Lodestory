@@ -32,16 +32,48 @@ describe("Agent 回合内压缩", () => {
     }, async project => {
       const send = async text => {
         await $(".agent-window textarea").setValue(text);
-        await $("button=发送").click();
+        await $('.agent-controls button[aria-label="发送"]').click();
       };
       const wait = text => browser.waitUntil(() => browser.execute(value =>
         document.querySelector(".agent-window")?.textContent.includes(value), text),
         {timeout: 15000, timeoutMsg: "未看到 " + text});
       await send("创建炼药师模板");
       await $("button=允许本次").waitForClickable({timeout: 12000});
+      assert.equal(await $('.agent-turn [role="status"]').getText(), "等待确认");
+      assert.equal(await $(".agent-turn .agent-loading").isExisting(), false);
       await $("button=允许本次").click();
       try {
         await wait("正在压缩上下文");
+        const motion = await browser.execute(() => {
+          const label = document.querySelector('.agent-turn [role="status"] .agent-loading');
+          const root = document.documentElement;
+          const previous = root.dataset.uiMotion;
+          const animated = () => label.getAnimations().some(a => a.playState === "running");
+          const enabled = previous !== "reduce" && matchMedia("(prefers-reduced-motion: no-preference) and (forced-colors: none)").matches;
+          const running = animated();
+          const [sweep] = label.getAnimations();
+          const timing = sweep?.effect.getTiming();
+          const positions = sweep && [0, 510, 1010, 2990, 3510].map(ms => {
+            sweep.currentTime = ms;
+            return getComputedStyle(label).backgroundPositionX;
+          });
+          try {
+            root.dataset.uiMotion = "reduce";
+            return {enabled, running, reduced: animated(), color: getComputedStyle(label).color,
+              duration: timing?.duration, delay: timing?.delay, positions};
+          } finally {
+            if (previous === undefined) delete root.dataset.uiMotion;
+            else root.dataset.uiMotion = previous;
+          }
+        });
+        assert.equal(motion.running, motion.enabled);
+        if (motion.enabled) {
+          assert.equal(motion.duration, 3000);
+          assert.equal(motion.delay, 0);
+          assert.deepEqual(motion.positions, ["-100%", "75%", "250%", "250%", "75%"]);
+        }
+        assert.equal(motion.reduced, false);
+        assert.notEqual(motion.color, "rgba(0, 0, 0, 0)");
         assert.equal(requests.length, 3);
         assert.ok(!requests[2].tools?.length);
         assert.match(JSON.stringify(requests[2].input), /call_1/);
@@ -49,6 +81,7 @@ describe("Agent 回合内压缩", () => {
         release();
       }
       await wait("任务已完成");
+      await $(".agent-turn .agent-loading").waitForExist({reverse: true});
       assert.ok(!(await $(".agent-window").getText()).includes("正在压缩上下文"));
       assert.match(JSON.stringify(requests[3].input), /已创建炼药师模板/);
       assert.match(JSON.stringify(requests[4].input), /未重复写入/);

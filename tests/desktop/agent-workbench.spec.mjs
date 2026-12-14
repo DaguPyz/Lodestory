@@ -8,6 +8,8 @@ describe("Agent 工作台", () => {
   it("用临时作品完成一次流式工具回合并恢复记录", async function () {
     this.timeout(90000);
     const requests = [];
+    let startStreaming;
+    const thinking = new Promise(resolve => {startStreaming = resolve;});
     const wideTable = "尚未完成\n\n| 一 | 二 | 三 | 四 | 五 | 六 | 七 | 八 |\n" +
       "|---|---|---|---|---|---|---|---|\n| 甲 | 乙 | 丙 | 丁 | 戊 | 己 | 庚 | 辛 |";
     const server = createServer(async (request, response) => {
@@ -18,6 +20,7 @@ describe("Agent 工作台", () => {
       const frame = data => response.write("data: " + JSON.stringify(data) + "\n\n");
       const output = [];
       if (requests.length === 3) {
+        await thinking;
         frame({type: "response.output_text.delta", delta: wideTable});
         return; // Hold the SSE connection until the project closes.
       }
@@ -30,7 +33,8 @@ describe("Agent 工作台", () => {
         frame({type: "response.output_text.delta", delta: "-:|---|\n| 场面宏伟壮阔 | **气势磅礴** | 常用于山河、阵势和建筑。 |\n"});
         frame({type: "response.output_text.delta", delta: "| 声音巨大 | **震天动地** | 适合写雷鸣、战鼓和呐喊。 |\n\n把~~声势很大~~换成更具体的描写。"});
       }
-      frame({type: "response.completed", response: {status: "completed", id: "resp_" + requests.length, model: "local", output}});
+      frame({type: "response.completed", response: {status: "completed", id: "resp_" + requests.length, model: "local", output,
+        usage: {input_tokens: 24500, output_tokens: 76, total_tokens: 24576}}});
       response.end();
     });
     const parent = await mkdtemp(path.join(tmpdir(), "lodestory-agent-"));
@@ -52,8 +56,13 @@ describe("Agent 工作台", () => {
       };
       await open();
       const project = await browser.execute(() => window.__lodestoryLifecycleTest.snapshot().session.project);
+      const send = () => $('.agent-controls button[aria-label="发送"]');
+      const meter = () => $('.agent-controls [role="meter"]');
+      assert.equal(await send().isEnabled(), false);
+      assert.equal(await send().$("svg.icon").isDisplayed(), true);
+      assert.equal(await meter().isExisting(), false);
       await $(".agent-window textarea").setValue("统计春风 又绿。");
-      await $("button=发送").click();
+      await send().click();
       try {
         await $(".agent-answer strong").waitForDisplayed({timeout: 15000});
       } catch (err) {
@@ -70,7 +79,29 @@ describe("Agent 工作台", () => {
       const result = requests[1].input.find(item => item.type === "function_call_output");
       assert.equal(result.call_id, "call_count");
       assert.equal(JSON.parse(result.output).value.count, 5);
-      if (process.env.LODESTORY_UI_SHOT) await browser.saveScreenshot(process.env.LODESTORY_UI_SHOT);
+      await meter().waitForDisplayed();
+      await $(".agent-turn .agent-loading").waitForExist({reverse: true});
+      assert.equal(await meter().getText(), "75%");
+      assert.equal(await meter().getAttribute("aria-valuenow"), "75");
+      assert.equal(await meter().$("circle[stroke-dasharray]").getAttribute("stroke-dasharray"), "75 100");
+      assert.equal(await meter().$("svg rect").isExisting(), false);
+      assert.ok((await meter().$("svg").getSize()).width < 24);
+      assert.equal(await send().isEnabled(), false);
+      const replyActions = await browser.execute(() => Array.from(
+        document.querySelectorAll(".agent-answer .agent-row button"),
+        button => ({
+          label: button.getAttribute("aria-label"), title: button.title,
+          iconOnly: !!button.querySelector("svg.icon") && !button.textContent.trim(),
+        }),
+      ));
+      assert.deepEqual(replyActions.map(action => action.label), ["复制", "保存为作品记忆", "重新生成"]);
+      assert.ok(replyActions.every(action => action.iconOnly && action.title === action.label));
+      await $('.agent-answer button[aria-label="保存为作品记忆"]').click();
+      const memory = await $(".ui-dialog textarea");
+      await memory.waitForDisplayed();
+      assert.ok((await memory.getValue()).includes("共 **5** 字。"));
+      await $(".ui-dialog").$("button=取消").click();
+      await $(".ui-dialog-backdrop").waitForExist({reverse: true});
       assert.equal(await browser.execute(() => window.__lodestoryLifecycleTest.closeProject()), true);
       const agent = path.join(project.path, ".lodestory", "agent");
       const index = JSON.parse(await readFile(path.join(agent, "index.json"), "utf8"));
@@ -81,6 +112,7 @@ describe("Agent 工作台", () => {
       assert.equal(await browser.execute(p => window.__lodestoryLifecycleTest.openPreparedProject(p), project), true);
       await open();
       await $(".agent-answer table").waitForDisplayed();
+      assert.equal(await meter().getText(), "75%");
       assert.equal(await $(".agent-answer del").getText(), "声势很大");
       assert.equal(requests.length, 2);
       const bounds = selector => browser.execute(selector => {
@@ -113,12 +145,31 @@ describe("Agent 工作台", () => {
       await $('button[aria-label="会话列表"]').click();
       await (await $(".agent-scroll")).$("button*=统计春风").click();
       await browser.waitUntil(async () => (await $(".agent-window textarea").getValue()) === longQuestion);
-      await $("button=发送").click();
+      const sendButton = await browser.execute(() => {
+        const button = document.querySelector('.agent-controls button[aria-label="发送"]');
+        const {width, height} = button.getBoundingClientRect();
+        return {square: width === height, radius: getComputedStyle(button).borderRadius};
+      });
+      assert.deepEqual(sendButton, {square: true, radius: "50%"});
+      if (process.env.LODESTORY_UI_SHOT) await browser.saveScreenshot(process.env.LODESTORY_UI_SHOT);
+      await send().click();
+      await $('.agent-controls button[aria-label="停止生成"] svg.icon').waitForDisplayed();
+      const loading = '.agent-turn:last-child [role="status"] .agent-loading';
+      try {
+        await $(loading).waitForDisplayed();
+        assert.equal(await $(loading).getText(), "思考中");
+        const delay = await browser.execute(selector =>
+          document.querySelector(selector).getAnimations()[0]?.effect.getTiming().delay ?? null, loading);
+        if (delay !== null) assert.equal(delay, 600);
+      } finally {
+        startStreaming();
+      }
       await browser.waitUntil(() => browser.execute(() => {
         const scroll = document.querySelector(".agent-window .agent-scroll");
         const table = scroll.querySelector(".agent-turn:last-child .agent-markdown-table");
         return table && table.scrollWidth > table.clientWidth && scroll.scrollWidth <= scroll.clientWidth;
       }), {timeout: 10000, timeoutMsg: "宽表格应在表格内滚动，不应撑宽会话。"});
+      assert.equal(await $(loading).getText(), "生成中");
       const turnBox = await bounds(".agent-turn:last-child");
       const shortBox = await bounds(".agent-question");
       const longBox = await bounds(".agent-turn:last-child .agent-question");

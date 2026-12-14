@@ -72,7 +72,7 @@ describe("Agent 模型配置", () => {
       const firstPanel = () => $(".agent-model-settings-provider:first-child");
       const secondPanel = () => $(".agent-model-settings-provider:nth-child(2)");
       const fetchModels = async () => {
-        await $("button=从厂商获取").click();
+        await $('button[aria-label="从厂商获取"]').click();
         const catalog = await $("form.agent-model-settings-catalog");
         await catalog.waitForDisplayed();
         return catalog;
@@ -89,7 +89,7 @@ describe("Agent 模型配置", () => {
       assert.deepEqual(requests[0], {url: "/v1/models", method: "GET", authorization: "Bearer " + testKey, body: null});
 
       const addModel = async modelId => {
-        await $("button=手动添加").click();
+        await $('button[aria-label="手动添加"]').click();
         const editor = await $(".agent-model-settings-add-model");
         await (await editor.$("input")).setValue(modelId);
         await (await editor.$("button=添加")).click();
@@ -101,7 +101,7 @@ describe("Agent 模型配置", () => {
       await $("button=收起配置").click();
       assert.equal(await (await firstPanel().$(".agent-model-settings-provider-toggle")).getAttribute("aria-expanded"), "false");
       assert.equal(await (await firstPanel().$(".agent-model-settings-model-row")).isExisting(), false);
-      await $("button=从厂商获取").click();
+      await $('button[aria-label="从厂商获取"]').click();
       const catalogError = await $(".agent-model-settings-catalog [role=alert]");
       await catalogError.waitForDisplayed();
       assert.match(await catalogError.getText(), /此厂商地址未提供型号列表/u);
@@ -112,9 +112,22 @@ describe("Agent 模型配置", () => {
       await (await firstPanel().$(".agent-model-settings-provider-toggle")).click();
       assert.equal(await (await secondPanel().$(".agent-model-settings-provider-toggle")).getAttribute("aria-expanded"), "false");
       const firstRow = () => $(".agent-model-settings-model-row:first-child");
-      await (await firstRow().$("button=设为默认")).click();
+      const actions = await browser.execute(() => {
+        const panel = document.querySelector(".agent-model-settings-provider[data-expanded]");
+        const buttons = panel.querySelectorAll(".agent-model-settings-model-actions button");
+        return Array.from(buttons, button => ({
+          title: button.title, iconOnly: !!button.querySelector("svg.icon") && !button.textContent.trim(),
+        }));
+      });
+      assert.deepEqual(actions.map(action => action.title), [
+        "从厂商获取", "手动添加",
+        "设为默认", "测试连接", "删除型号 " + firstModel,
+        "设为默认", "测试连接", "删除型号 " + secondModel,
+      ]);
+      assert.ok(actions.every(action => action.iconOnly));
+      await (await firstRow().$(`button[aria-label="将 ${firstModel} 设为默认"]`)).click();
       const testFirstModel = async () => {
-        await (await firstRow().$("button=测试连接")).click();
+        await (await firstRow().$(`button[aria-label="测试连接 ${firstModel}"]`)).click();
         await (await firstRow().$(".agent-model-settings-notice[data-tone=success]")).waitForDisplayed({timeout: 25_000});
       };
       await testFirstModel();

@@ -166,16 +166,19 @@ function ModelList({connection, editor, t, state, onRemove}: ProviderProps & {
     <div className="agent-model-settings-models-heading" data-ui-density="compact">
       <h4 id={id + "-title"}>{t("模型型号")}</h4>
       <div className="agent-model-settings-model-actions">
-        <Button ref={fetchButton} disabled={saving || loading || !editor.available} aria-expanded={catalog !== null}
+        <IconButton ref={fetchButton} label={t(loading ? "获取中…" : "从厂商获取")}
+          disabled={saving || loading || !editor.available} aria-busy={loading || undefined} aria-expanded={catalog !== null}
           aria-controls={id + "-catalog"} onClick={() => {setAdding(false); void editor.fetchModels();}}>
-          {t(loading ? "获取中…" : "从厂商获取")}
-        </Button>
-        <Button ref={addButton} variant="ghost" disabled={saving} aria-expanded={adding} aria-controls={id + "-manual"}
+          <Icon name="download" size="small"/>
+        </IconButton>
+        <IconButton ref={addButton} label={t("手动添加")} disabled={saving} aria-expanded={adding} aria-controls={id + "-manual"}
           onClick={() => {
             editor.dismissCatalog();
             if (!adding) setModelId("");
             setAdding(!adding);
-          }}>{t("手动添加")}</Button>
+          }}>
+          <Icon name="plus" size="small"/>
+        </IconButton>
       </div>
     </div>
     {connection.models.length === 0 && catalog === null && !adding && <p className="agent-model-settings-note agent-model-settings-models-empty">
@@ -195,6 +198,7 @@ function ModelList({connection, editor, t, state, onRemove}: ProviderProps & {
     {connection.models.length > 0 && <ul className="agent-model-settings-model-rows">
       {connection.models.map(model => {
         const isDefault = defaultModel?.connectionId === connection.id && defaultModel.modelConfigId === model.id;
+        const testing = testingModelId === model.id;
         const result = testResults.get(model.id);
         return <li key={model.id} className="agent-model-settings-model-row">
           <div className="agent-model-settings-model-line">
@@ -203,14 +207,17 @@ function ModelList({connection, editor, t, state, onRemove}: ProviderProps & {
               {isDefault && <span className="agent-model-settings-default">{t("默认模型")}</span>}
             </div>
             <div className="agent-model-settings-model-actions" data-ui-density="compact">
-              {result?.tone === "success" && <Feedback notice={result} t={t}/>}
-              {!isDefault && <Button variant="ghost" disabled={saving} onClick={() => editor.setDefault(model.id)}>
-                {t("设为默认")}
-              </Button>}
-              <Button variant="ghost" disabled={saving || !editor.available || testingModelId === model.id}
-                aria-busy={testingModelId === model.id || undefined}
-                aria-label={t("测试连接 {model}", {values: {model: model.modelId}})}
-                onClick={() => void editor.test(model.id)}>{t(testingModelId === model.id ? "测试中…" : "测试连接")}</Button>
+              {testing ? <span className="agent-model-settings-note" role="status">{t("测试中…")}</span>
+                : result?.tone === "success" && <Feedback notice={result} t={t}/>}
+              {!isDefault && <IconButton label={t("将 {model} 设为默认", {values: {model: model.modelId}})}
+                tooltip={t("设为默认")} disabled={saving} onClick={() => editor.setDefault(model.id)}>
+                <Icon name="star" size="small"/>
+              </IconButton>}
+              <IconButton label={t("测试连接 {model}", {values: {model: model.modelId}})}
+                tooltip={t(testing ? "测试中…" : "测试连接")} disabled={saving || !editor.available || testing}
+                aria-busy={testing || undefined} onClick={() => void editor.test(model.id)}>
+                <Icon name="activity" size="small"/>
+              </IconButton>
               <IconButton label={t("删除型号 {model}", {values: {model: model.modelId}})}
                 disabled={saving} onClick={() => onRemove(model)}><Icon name="trash" size="small"/></IconButton>
             </div>

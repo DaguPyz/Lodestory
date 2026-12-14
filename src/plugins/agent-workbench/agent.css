@@ -43,6 +43,25 @@
 .agent-start p, .agent-answer .button, .agent-turn .button { color: var(--ui-text-secondary); }
 .agent-notice { justify-content: space-between; padding: var(--ui-space-2) var(--ui-space-3); }
 .agent-turn + .agent-turn { margin-top: var(--ui-space-5); }
+.agent-loading { display: inline-block; font-size: var(--ui-font-size-label); font-weight: 500; }
+/* The sweep occupies the first second of each three-second cycle. */
+@keyframes agent-text-sweep {
+  from { background-position: -100% 0; }
+  33.333333%, to { background-position: 250% 0; }
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  @supports (background-clip: text) or (-webkit-background-clip: text) {
+    :root:not([data-ui-motion="reduce"]) .agent-loading {
+      background: var(--ui-text-muted) linear-gradient(90deg, transparent, var(--ui-text-primary) 40% 60%, transparent) no-repeat;
+      background-size: 50% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: agent-text-sweep 3s steps(48, end) infinite backwards;
+    }
+    :root:not([data-ui-motion="reduce"]) .agent-loading[data-phase="thinking"] { animation-delay: 600ms; }
+  }
+}
 .agent-question, .agent-call {
   margin-block: var(--ui-space-3);
   padding: var(--ui-space-3);
@@ -128,8 +147,42 @@
   max-height: 60%;
 }
 .agent-window footer textarea { resize: none; }
-.agent-controls > .button { margin-left: auto; flex-shrink: 0; }
-.agent-controls > :not(.button) { min-width: 0; }
+.agent-controls {
+  --agent-send-fill: var(--ui-surface-inverse);
+}
+:root[data-ui-theme="dark"] .agent-controls {
+  --agent-send-fill: color-mix(in srgb, var(--ui-action-foreground) 86%, var(--ui-accent-foreground));
+}
+.agent-controls > .icon-button {
+  --cmp-icon-button-size: var(--ui-control-height);
+  margin-inline-start: auto;
+  border-radius: 50%;
+  border-color: transparent;
+  background: var(--agent-send-fill);
+  color: var(--ui-text-inverse);
+}
+.agent-controls > .icon-button:enabled:hover {
+  background: color-mix(in srgb, var(--agent-send-fill) 90%, var(--ui-surface-overlay));
+}
+.agent-controls > .icon-button:enabled:active {
+  background: color-mix(in srgb, var(--agent-send-fill) 80%, var(--ui-surface-overlay));
+}
+.agent-controls > .icon-button:disabled {
+  background: color-mix(in srgb, var(--agent-send-fill) 50%, var(--ui-surface-overlay));
+}
+.agent-context-usage {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: var(--ui-space-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.agent-context-usage svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--ui-text-secondary);
+}
 .agent-references { max-height: 7rem; overflow: auto; }
 .agent-edge { position: absolute; touch-action: none; }
 .agent-edge[data-edge*=n] { top: -3px; height: 7px; }

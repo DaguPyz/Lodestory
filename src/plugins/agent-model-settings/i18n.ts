@@ -47,6 +47,7 @@ export default {
     "添加所选型号": "Add selected models",
     "默认模型": "Default model",
     "设为默认": "Set as default",
+    "将 {model} 设为默认": "Set {model} as default",
     "测试连接": "Test connection",
     "测试连接 {model}": "Test connection for {model}",
     "测试中…": "Testing…",

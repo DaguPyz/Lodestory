@@ -60,7 +60,7 @@ export async function runToolConversation({steps, prompt, previews, verify}) {
     response.end();
   }, async project => {
     await $(".agent-window textarea").setValue(prompt);
-    await $("button=发送").click();
+    await $('.agent-controls button[aria-label="发送"]').click();
     for (const [title, reject, message] of previews) {
       await browser.waitUntil(() => browser.execute(text => document.querySelector(".agent-call > strong")?.textContent.includes(text), title),
         {timeout: 10000, timeoutMsg: "未看到授权预览 " + title + " " + JSON.stringify(results)});

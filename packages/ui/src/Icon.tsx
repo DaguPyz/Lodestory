@@ -9,6 +9,19 @@ const shapes = {
   ),
   folder: <path d="M3 5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  download: <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />,
+  star: <path d="m12 3 2.8 5.7 6.3.9-4.55 4.45 1.07 6.25L12 17.35 6.38 20.3l1.07-6.25L2.9 9.6l6.3-.9Z" />,
+  activity: <path d="M2 12h5l3-9 4 18 3-9h5" />,
+  arrowUp: <path d="M12 19V5m-6 6 6-6 6 6" strokeWidth="1.25" />,
+  stop: <rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none" />,
+  copy: (
+    <>
+      <rect x="8" y="8" width="13" height="13" rx="2" />
+      <path d="M15.5 5V4.5A1.5 1.5 0 0 0 14 3H5a2 2 0 0 0-2 2v9a1.5 1.5 0 0 0 1.5 1.5H5" />
+    </>
+  ),
+  bookmarkPlus: <path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4-7 4ZM9 10h6m-3-3v6" />,
+  refresh: <path d="M20 9a8.5 8.5 0 1 0 0 6M20 4v5h-5" />,
   pencil: <path d="M4 20l1-5L17 3l4 4L9 19l-5 1ZM14 6l4 4" />,
   minus: <path d="M5 12h14" />,
   arrowLeft: <path d="m10 5-7 7 7 7M3 12h18" />,
@@ -59,17 +72,17 @@ const shapes = {
       <rect x="14" y="14" width="6" height="6" rx="1" />
     </>
   ),
-  // Lucide's layers and sliders-horizontal paths (ISC); see THIRD_PARTY_NOTICES.md.
   layers: (
     <>
-      <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />
-      <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
-      <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
+      <path d="M12 3 22 8 12 13 2 8Z" />
+      <path d="M6 10l-4 2 10 5 10-5-4-2M6 14l-4 2 10 5 10-5-4-2" />
     </>
   ),
   slidersHorizontal: (
     <>
-      <path d="M10 5H3M12 19H3M14 3v4M16 17v4M21 12h-9M21 19h-5M21 5h-7M8 10v4M8 12H3" />
+      <path d="M3 7h3M12 7h9M3 17h9M18 17h3" />
+      <circle cx="9" cy="7" r="3" />
+      <circle cx="15" cy="17" r="3" />
     </>
   ),
   chevronRight: <path d="m9 5 7 7-7 7" />,

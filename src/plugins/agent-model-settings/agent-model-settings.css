@@ -150,8 +150,7 @@
 
 .agent-model-settings-header-actions { display: flex; }
 .agent-model-settings-header-actions .button,
-.agent-model-settings-provider-header > .button,
-.agent-model-settings-model-actions .button { padding-block: var(--ui-space-2); }
+.agent-model-settings-provider-header > .button { padding-block: var(--ui-space-2); }
 
 .agent-model-settings-models-heading,
 .agent-model-settings-model-line,

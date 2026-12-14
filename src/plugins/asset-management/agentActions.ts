@@ -12,7 +12,7 @@ const id = {type: "string", pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 const title = {type: "string", pattern: "\\S", maxLength: 60};
 const text = {type: "string"};
 const basic = {name: title, description: {type: "string", maxLength: 200},
-  color: {type: ["string", "null"], pattern: "^#[0-9a-fA-F]{6}$", description: "传 null 清除颜色。"}};
+  color: {type: ["string", "null"], pattern: "^#[0-9a-fA-F]{6}$", description: "Pass null to clear the color."}};
 const value = {type: ["string", "number", "array", "null"], items: text, uniqueItems: true};
 const paging = {keyword: text, start: {type: "integer", minimum: 0}, limit: {type: "integer", minimum: 1, maximum: 100}};
 const ids = {type: "array", items: id, minItems: 1, uniqueItems: true};
@@ -26,11 +26,11 @@ function list(items: Record<string, unknown>) {
 }
 
 const asset = {...basic, values: {...list(object({fieldId: id, value}, ["fieldId", "value"])),
-  description: "按字段 ID 赋值。单选用选项 ID，多选用选项 ID 数组，关联用资产 ID，null 清空值。"}};
+  description: "Set values by field ID. Use an option ID for singleSelect, an array of option IDs for multiSelect, and an asset ID for reference. Pass null to clear a value."}};
 const field = {title, valueType: {type: "string", enum: ["text", "number", "singleSelect", "multiSelect", "reference"]},
-  options: {...list(object({title, id}, ["title"])), maxItems: 100, description: "单选或多选的完整选项列表。重命名保留原 ID，新选项只填标题。"},
-  targetTypeId: {...id, type: ["string", "null"], description: "关联字段的目标模板 ID，null 表示不限。"},
-  defaultValue: {...value, description: "选择类可填选项标题或 ID，null 清空默认值。关联字段无默认值。"}};
+  options: {...list(object({title, id}, ["title"])), maxItems: 100, description: "Full option list for singleSelect or multiSelect. Keep IDs when renaming options. Supply only a title for new options."},
+  targetTypeId: {...id, type: ["string", "null"], description: "Target template ID for a reference field. Pass null to allow any template."},
+  defaultValue: {...value, description: "Select fields accept option titles or IDs. Pass null to clear the default. Reference fields have no default."}};
 
 export function registerAgentActions(context: PluginContext, editor: AssetEditorService,
   get: (id: string) => AssetSessionResources | undefined, remove: (() => void | Promise<void>)[]) {
@@ -102,12 +102,15 @@ export function registerAgentActions(context: PluginContext, editor: AssetEditor
   }
 
   register({
-    name: "queryAssetTemplates", description: "按模板 ID 或关键词查询当前作品的模板和字段定义，含字段和选项 ID、默认值、关联目标模板及对象数。用 nextStart 翻页。",
+    name: "queryAssetTemplates", description: "Find asset templates in the current project by template ID or keyword. Returns field definitions, field and option IDs, defaults, reference targets, and asset counts. Pass nextStart as start for the next page.",
     parameters: object({...paging, templateId: id}),
     async execute(args, execution) { return queryTemplates(session(execution).state, args); },
   });
   register({
-    name: "queryAssets", description: "查询人物、地点等资产。优先按 templateId 筛选。列表默认只返回 ID、名称和模板 ID。按 assetId 查询或传 details=true 获取详情和属性。关键词匹配名称、简介、属性名和展示值。referenceId 匹配关联属性指向的对象，templateId 为 null 查未分类。多个 filters 同时生效，数值比较用数字。用 nextStart 翻页。",
+    name: "queryAssets", description: "Find characters, places, and other assets. Prefer filtering by templateId. Set templateId to null for uncategorized assets. "
+      + "Lists return only id, name, and templateId by default. Supply assetId or set details=true for full details and field values. "
+      + "A keyword matches names, descriptions, field titles, and displayed values. Use referenceId to find assets that reference a specific asset. "
+      + "All filters must match. Use numbers for numeric comparisons. Pass nextStart as start for the next page.",
     parameters: object({...paging, templateId: {...id, type: ["string", "null"]}, assetId: id, details: {type: "boolean"}, referenceId: id,
       name: text, description: text, filters: list({
         ...object({fieldId: id, title, op: {type: "string", enum: ["eq", "contains", "gt", "gte", "lt", "lte"]},
@@ -117,36 +120,40 @@ export function registerAgentActions(context: PluginContext, editor: AssetEditor
     async execute(args, execution) { return queryAssets(session(execution).state, args); },
   });
 
-  mutation<TemplatePatch>("createAssetTemplate", "新建资产模板，返回 templateId。用 createAssetTemplateFields 为它添加字段。",
+  mutation<TemplatePatch>("createAssetTemplate", "Create an asset template and return its templateId. Add fields with createAssetTemplateFields.",
     object(basic, ["name"]), (store, args) => templateChange(store, "create", args));
-  mutation<TemplatePatch & {templateId: string}>("updateAssetTemplate", "按 ID 修改资产模板名称、说明或颜色，保留其他设置。",
+  mutation<TemplatePatch & {templateId: string}>("updateAssetTemplate", "Update a template's name, description, or color by ID. Other settings stay unchanged.",
     object({templateId: id, ...basic}, ["templateId"], 2),
     (store, {templateId, ...patch}) => templateChange(store, "update", patch, templateId));
-  mutation<{templateId: string}>("deleteAssetTemplate", "明确要求时删除空模板及其字段。仍有对象或外部关联字段使用时禁止删除。",
+  mutation<{templateId: string}>("deleteAssetTemplate", "Delete an empty template and its fields only on explicit request. Deletion is blocked if assets use the template or external reference fields target it.",
     object({templateId: id}, ["templateId"]), (store, {templateId}) => templateChange(store, "delete", {}, templateId));
 
   mutation<{templateId: string; fields: (FieldPatch & Required<Pick<FieldPatch, "title" | "valueType">>)[]}>(
-    "createAssetTemplateFields", "批量新增同一模板的字段。选择类需提供选项。默认值只用于新建对象。",
+    "createAssetTemplateFields", "Add fields to one template in a batch. Select fields require options. Defaults apply only to new assets.",
     object({templateId: id, fields: list(object(field, ["title", "valueType"]))}, ["templateId", "fields"]),
     (store, {templateId, fields}) => fieldChange(store, templateId, {kind: "create", fields}));
   mutation<{templateId: string; fields: (FieldPatch & {id: string})[]}>(
-    "updateAssetTemplateFields", "按字段 ID 修改同一模板的标题、类型、选项、关联目标或默认值。已有属性值时不能更换字段类型，选项及关联目标须与已有值兼容。",
+    "updateAssetTemplateFields", "Update field titles, types, options, reference targets, or defaults by field ID within one template. "
+      + "Fields with existing values cannot change type. Options and reference targets must remain compatible with existing values.",
     object({templateId: id, fields: list(object({id, ...field}, ["id"], 2))}, ["templateId", "fields"]),
     (store, {templateId, fields}) => fieldChange(store, templateId, {kind: "update", fields}));
-  mutation<{templateId: string; fieldIds: string[]}>("deleteAssetTemplateFields", "明确要求时删除模板字段，并清除该模板所有对象的相应值。仅清空个别值请用 updateAssets。",
+  mutation<{templateId: string; fieldIds: string[]}>("deleteAssetTemplateFields",
+    "Delete template fields only on explicit request. This clears their values on every asset using the template. Use updateAssets to clear individual values.",
     object({templateId: id, fieldIds: ids}, ["templateId", "fieldIds"]),
     (store, {templateId, fieldIds}) => fieldChange(store, templateId, {kind: "delete", fieldIds}));
 
   mutation<{templateId: string; assets: (AssetInput & {name: string})[]}>("createAssets",
-    "在一个启用的模板下批量新建对象。先查询模板字段和同名资产，缺省属性使用模板默认值。返回顺序对应的 assetIds。",
+    "Create a batch of assets under one active template. First look up the template fields and check for assets with the same names. "
+      + "Omitted fields use template defaults. Returns assetIds in input order.",
     object({templateId: id, assets: list(object(asset, ["name"]))}, ["templateId", "assets"]),
     (store, {templateId, assets}) => assetChange(store, {kind: "create", typeId: templateId,
       items: assets.map(({name, description, color, values}) =>
         ({id: crypto.randomUUID(), name, description: description ?? "", color, values: assetValues(values)}))}));
-  mutation<{assets: (AssetInput & {id: string})[]}>("updateAssets", "按对象 ID 批量修改同一模板下的名称、简介、颜色和属性值。未指定字段保持不变，不能变更所属模板。",
+  mutation<{assets: (AssetInput & {id: string})[]}>("updateAssets", "Update names, descriptions, colors, and field values by asset ID within one template. Omitted fields stay unchanged. Assets cannot switch templates.",
     object({assets: list(object({id, ...asset}, ["id"], 2))}, ["assets"]),
     (store, {assets}) => assetChange(store, {kind: "update",
       items: assets.map(({values, ...patch}) => ({...patch, values: assetValues(values)}))}));
-  mutation<{assetIds: string[]}>("deleteAssets", "明确要求时按 ID 删除同一模板的对象及专属属性。被其他对象关联属性引用时需先解除关联。",
+  mutation<{assetIds: string[]}>("deleteAssets",
+    "Only on explicit request, delete assets by ID along with their custom fields. All assets must share a template. Remove references from other assets first.",
     object({assetIds: ids}, ["assetIds"]), (store, {assetIds}) => assetChange(store, {kind: "delete", ids: assetIds}));
 }

@@ -15,7 +15,7 @@ pub(super) fn for_model(result: &Value, limit: usize) -> String {
     // broken JSON or imply a failed operation succeeded (or should be repeated).
     let mut preview = json!({
         "ok": result["ok"], "truncated": true,
-        "notice": "仅显示部分结果。需要详情请缩小查询范围，勿重复写入。",
+        "notice": "Partial results. Narrow the query for details. Do not repeat writes.",
         "preview": ""
     });
     let mut end = bytes

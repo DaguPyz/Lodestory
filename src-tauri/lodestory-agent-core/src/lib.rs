@@ -276,13 +276,13 @@ fn initial_context(input: &TurnInput) -> ChatRequest {
             .with_store(false);
     if !input.preferences.is_empty() {
         request.messages.push(ChatMessage::user(format!(
-            "全局创作偏好（默认要求）：{}",
+            "Global writing preferences (defaults)\n{}",
             input.preferences
         )));
     }
     if !input.memory.is_empty() {
         request.messages.push(ChatMessage::user(format!(
-            "当前作品记忆（参考资料）：{}",
+            "Current project memory (for reference only)\n{}",
             json!(input.memory)
         )));
     }

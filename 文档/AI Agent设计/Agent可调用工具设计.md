@@ -17,6 +17,8 @@ AI 工具插件负责登记、查询、调用和注销工具。[Agent 核心](Lo
 | 工具声明 | `name` 名称、`description` 用途、`parameters` 参数说明（JSON Schema） | Agent 核心将声明交给模型 |
 | 工具实现 | `execute` 执行函数，由业务插件提供                                    | AI 工具插件校验调用后执行  |
 
+内置工具的用途和参数说明统一用英文编写，直接提供给模型。面向作者的变更预览单独提供。
+
 AI 工具插件为每次注册生成独立的登记 ID，与工具声明和执行函数一起保存在容器中。工具注销后，即使其他插件注册了同名工具，旧回合也不能调用新的执行函数。
 
 ### 公开接口
@@ -52,10 +54,10 @@ function registerCharacterCount(context: PluginContext) {
     const tools = context.get(agentToolsKey);
     return context.track(tools.registerTool({
         name: "countCharacters",
-        description: "统计传入正文的字数，忽略空白字符，计入标点。",
+        description: "Count characters in the supplied text, including punctuation and excluding whitespace.",
         parameters: {
             type: "object",
-            properties: {text: {type: "string", description: "需要统计的正文"}},
+            properties: {text: {type: "string", description: "The passage to measure."}},
             required: ["text"],
             additionalProperties: false,
         },

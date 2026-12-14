@@ -30,8 +30,8 @@ export function createWritingStatusPlugin(): Plugin {
       const i18n = context.get(i18nKey);
       removeTool = context.track(context.get(agentToolsKey).registerTool({
         name: "countCharacters",
-        description: "统计传入正文的字数，忽略空白字符，计入标点。",
-        parameters: {type: "object", properties: {text: {type: "string", description: "需要统计的正文"}},
+        description: "Count characters in the supplied text, including punctuation and excluding whitespace.",
+        parameters: {type: "object", properties: {text: {type: "string", description: "The passage to measure."}},
           required: ["text"], additionalProperties: false},
         async execute({text}) {
           if (typeof text !== "string") throw new Error("请提供需要统计的正文。");

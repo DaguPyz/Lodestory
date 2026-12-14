@@ -27,13 +27,13 @@ const queryFields = {
 };
 const color = {type: "string", pattern: "^#[0-9a-fA-F]{6}$"};
 const eventFields = {
-    title, summary, offset: {...position, description: "距故事起点的增量，可为负数。"},
+    title, summary, offset: {...position, description: "Offset from the start of the story. May be negative."},
     placement: {type: "string", enum: ["above", "below"]}, important: {type: "boolean"},
     assetIds: {
         type: "array",
         items: id,
         uniqueItems: true,
-        description: "关联资产的完整 ID 列表，使用 queryAssets 查询。"
+        description: "Full list of linked asset IDs. Look up IDs with queryAssets."
     },
     color,
 };
@@ -231,7 +231,8 @@ export function registerTimelineTools(context: PluginContext, activeSession: (id
 
     register({
         name: "queryTimelines",
-        description: "查询当前作品的时间线。可按 ID 或名称、梗概关键词筛选。返回轴设置、事件数、时间范围。用 nextStart 继续分页。",
+        description: "Find timelines in the current project by ID or by keyword in the title or summary. "
+            + "Returns axis settings, event counts, and time ranges. Pass nextStart as start for the next page.",
         parameters: object(queryFields),
         async execute(args, execution) {
             return queryTimelines(sessionFor(execution), args);
@@ -239,7 +240,9 @@ export function registerTimelineTools(context: PluginContext, activeSession: (id
     });
     register({
         name: "queryTimelineEvents",
-        description: "查询当前作品的事件。可按时间线、事件 ID、标题或说明关键词、关联资产和关键标记筛选。fromOffset 和 toOffset 是距故事起点的增量，含两端。按增量排序，value 为轴上显示值。用 nextStart 继续分页。",
+        description: "Find events in the current project by timeline, event ID, keyword in the title or summary, linked asset, or importance. "
+            + "fromOffset and toOffset are inclusive bounds relative to the start of the story. Results are sorted by offset. "
+            + "The value field shows the position on the axis. Pass nextStart as start for the next page.",
         parameters: object({
             ...queryFields,
             eventId: id,
@@ -256,7 +259,7 @@ export function registerTimelineTools(context: PluginContext, activeSession: (id
     mutation<{
         title: string;
         summary?: string
-    }>("createTimeline", "新建时间线，填写名称和可选的故事梗概，返回 timelineId。",
+    }>("createTimeline", "Create a timeline with a title and an optional story summary. Returns timelineId.",
         object({title, summary}, ["title"]), (session, args) => {
             const title = args.title.trim();
             const summary = args.summary?.trim() ?? "";
@@ -277,7 +280,7 @@ export function registerTimelineTools(context: PluginContext, activeSession: (id
         timelineId: string;
         title?: string;
         summary?: string
-    }>("updateTimeline", "按时间线 ID 修改名称或故事梗概，省略的字段保持不变。",
+    }>("updateTimeline", "Update a timeline's title or story summary by ID. Omitted fields stay unchanged.",
         object({timelineId: id, title, summary}, ["timelineId"], 2), (session, args) => {
             const {entry} = target(session, args.timelineId);
             const title = args.title?.trim() ?? entry.title;
@@ -294,7 +297,8 @@ export function registerTimelineTools(context: PluginContext, activeSession: (id
 
     mutation<{
         timelineId: string
-    }>("deleteTimeline", "仅在作者明确要求删除整条时间线时调用。按 ID 从作品列表移除，保留底层事件和轴设置文件。",
+    }>("deleteTimeline", "Use only when the author explicitly requests deletion of an entire timeline. "
+        + "Removes it from the project list by ID and keeps the event and axis settings files.",
         object({timelineId: id}, ["timelineId"]), (session, {timelineId}) => {
             const {entry} = target(session, timelineId);
             return {
@@ -308,7 +312,7 @@ export function registerTimelineTools(context: PluginContext, activeSession: (id
         });
 
     mutation<{ timelineId: string } & Partial<TimelineAxisSettings>>("updateTimelineAxis",
-        "修改时间轴的故事起点 origin、刻度间隔 step 或单位 unit。保留事件的相对位置，不自动换算单位。",
+        "Update the story start (origin), tick interval (step), or axis unit (unit). Event offsets stay unchanged. Units are not converted automatically.",
         object({
             timelineId: id, origin: position, step: {type: "number", minimum: 1e-6, maximum: 1e9},
             unit: {type: "string", minLength: 1, maxLength: 20}
@@ -332,7 +336,8 @@ export function registerTimelineTools(context: PluginContext, activeSession: (id
     mutation<{
         timelineId: string;
         events: NewEvent[]
-    }>("createTimelineEvents", "向一条时间线批量新增事件，一条也传数组。offset 是距故事起点的增量。默认位于轴线上方、非关键、无关联。",
+    }>("createTimelineEvents", "Add events to one timeline. Pass an array even for one event. Each offset is relative to the start of the story. "
+        + "Events default to placement above the axis, important=false, and no linked assets.",
         object({
             timelineId: id,
             events: {type: "array", minItems: 1, items: object(eventFields, ["title", "offset"])}
@@ -346,7 +351,7 @@ export function registerTimelineTools(context: PluginContext, activeSession: (id
     mutation<{
         timelineId: string;
         events: Updates
-    }>("updateTimelineEvents", "按事件 ID 批量修改，省略字段保持不变。color 为 null 清除颜色，assetIds 为空数组清除关联。",
+    }>("updateTimelineEvents", "Update events by ID in one timeline. Omitted fields stay unchanged. Set color to null to clear it or assetIds to [] to remove all links.",
         object({
             timelineId: id, events: {
                 type: "array", minItems: 1, items: object({
@@ -359,7 +364,7 @@ export function registerTimelineTools(context: PluginContext, activeSession: (id
     mutation<{
         timelineId: string;
         eventIds: string[]
-    }>("deleteTimelineEvents", "按事件 ID 数组删除同一时间线上的一个或多个事件，不删除关联资产。",
+    }>("deleteTimelineEvents", "Delete one or more events from one timeline using an array of event IDs. Linked assets are preserved.",
         object({
             timelineId: id,
             eventIds: {type: "array", items: id, uniqueItems: true, minItems: 1}
